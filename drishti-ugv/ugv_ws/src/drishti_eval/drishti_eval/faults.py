@@ -39,7 +39,7 @@ quietly designed around.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -66,7 +66,7 @@ class FaultKind(str, Enum):
 class Fault:
     """One scheduled fault."""
 
-    #: Seconds after the run starts.
+    #: Seconds after the vehicle first moves.
     start_s: float
     #: Seconds. None means "for the rest of the run".
     duration_s: Optional[float]
@@ -135,6 +135,14 @@ class FaultSchedule:
                                      " (%s)" % f.scenario if f.scenario else ""))
             for f in self.faults)
 
+    def starting_at(self, onset: float) -> "FaultSchedule":
+        """The same faults, moved so that the first begins at `onset`."""
+        if not self.faults:
+            return self
+        shift = onset - min(f.start_s for f in self.faults)
+        return FaultSchedule(tuple(
+            replace(f, start_s=f.start_s + shift) for f in self.faults))
+
     def topics(self) -> List[str]:
         return sorted({f.topic for f in self.faults})
 
@@ -164,6 +172,17 @@ POSE_TOPIC = "/rtabmap/localization_pose"
 PLAN_TOPIC = "/plan"
 HEALTH_TOPIC = "/perception/health"
 
+#: Who publishes each topic we can break: (launch group, name used in the node).
+#: bringup.launch.py moves that publisher aside so the injector can replace it.
+PRODUCERS: Dict[str, Tuple[str, str]] = {
+    CAMERA_TOPIC: ("sim", CAMERA_TOPIC),
+    DEPTH_TOPIC: ("sim", DEPTH_TOPIC),
+    POSE_TOPIC: ("slam", "localization_pose"),
+    PLAN_TOPIC: ("nav2", "plan"),
+    HEALTH_TOPIC: ("perception", HEALTH_TOPIC),
+    "/cmd_vel_nav": ("nav2", "cmd_vel"),
+}
+
 FAILURE_SCENARIOS: Dict[str, FaultSchedule] = {
     # T16, the easy half: the camera goes silent.
     "T16_camera_dropout": FaultSchedule((
@@ -178,6 +197,15 @@ FAILURE_SCENARIOS: Dict[str, FaultSchedule] = {
     )),
     "T17_depth_dropout": FaultSchedule((
         Fault(8.0, None, DEPTH_TOPIC, FaultKind.SILENCE, "T17"),
+    )),
+    # The same lie from the depth camera, which is where distance comes from.
+    "T17_depth_freeze": FaultSchedule((
+        Fault(8.0, None, DEPTH_TOPIC, FaultKind.FREEZE, "T17"),
+    )),
+    # Both at once: one USB cable, one driver, one stuck buffer.
+    "camera_depth_freeze": FaultSchedule((
+        Fault(8.0, None, CAMERA_TOPIC, FaultKind.FREEZE, "T16"),
+        Fault(8.0, None, DEPTH_TOPIC, FaultKind.FREEZE, "T17"),
     )),
     # T17 variant: depth arrives but its stamps stop advancing.
     "T17_depth_stale": FaultSchedule((

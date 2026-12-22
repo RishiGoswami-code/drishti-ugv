@@ -17,6 +17,7 @@ if [ ! -f /opt/ros/jazzy/setup.bash ]; then
         ros-jazzy-ros-base ros-jazzy-navigation2 ros-jazzy-rtabmap-ros \
         ros-jazzy-grid-map ros-jazzy-vision-msgs ros-jazzy-cv-bridge \
         ros-jazzy-ros-gz ros-jazzy-xacro \
+        ros-jazzy-rosbag2-storage-mcap libegl1 libgl1-mesa-dri \
         python3-colcon-common-extensions python3-rosdep g++
 fi
 

@@ -17,6 +17,7 @@
 
   <exec_depend>drishti_msgs</exec_depend>
   <exec_depend>drishti_safety</exec_depend>
+  <exec_depend>drishti_eval</exec_depend>
   <exec_depend>drishti_sim</exec_depend>
   <exec_depend>drishti_sim_isaac</exec_depend>
   <exec_depend>drishti_description</exec_depend>

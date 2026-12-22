@@ -19,6 +19,7 @@ from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -35,6 +36,10 @@ def generate_launch_description():
                         '100 ms perception budget in SPEC.md 8.'),
 
         # Derives /camera/points from the depth image, for the costmaps.
+        DeclareLaunchArgument(
+            'detector', default_value='true',
+            description='false to use depth geometry only (no YOLO).'),
+
         Node(
             package='drishti_perception',
             executable='depth_cloud',
@@ -52,6 +57,8 @@ def generate_launch_description():
             parameters=[params, {
                 'use_sim_time': use_sim_time,
                 'device': LaunchConfiguration('device'),
+                'use_detector': ParameterValue(
+                    LaunchConfiguration('detector'), value_type=bool),
             }],
         ),
     ])

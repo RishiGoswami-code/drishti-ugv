@@ -22,9 +22,8 @@
 # v_max 1.2 m/s). They are not tuned. Phase 7 tunes them; EVALUATION.md
 # records what changed and what it did to the mission numbers.
 #
-# !! UNVERIFIED !! Never loaded by Nav2. Parameter NAMES drift between Nav2
-# releases -- check this file against the installed version before believing
-# it, especially the MPPI critic list.
+# All five servers load this file and activate (STATUS.md). No goal has been
+# driven with it yet.
 
 amcl:
   ros__parameters:
@@ -42,7 +41,9 @@ bt_navigator:
     robot_base_frame: base_link
     odom_topic: /odom
     bt_loop_duration: 10
-    default_server_timeout: 20
+    # ms to wait for a server to accept a goal. The default 20 fails on a busy
+    # machine and triggers recoveries that nothing needed.
+    default_server_timeout: 1000
     navigators: ["navigate_to_pose", "navigate_through_poses"]
     navigate_to_pose:
       plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
@@ -69,8 +70,10 @@ controller_server:
 
     general_goal_checker:
       plugin: "nav2_controller::SimpleGoalChecker"
-      xy_goal_tolerance: 0.25
-      yaw_goal_tolerance: 0.25
+      # Tighter than the 0.25 m a mission is judged by, which is measured from
+      # ground truth: the vehicle stops as soon as its own estimate is inside.
+      xy_goal_tolerance: 0.15
+      yaw_goal_tolerance: 3.2          # missions define no final heading
       stateful: true
 
     # MPPI: evaluates candidate futures against the local costmap rather than
@@ -89,7 +92,7 @@ controller_server:
       wz_max: 1.9
       iteration_count: 1
       prune_distance: 1.7
-      transform_tolerance: 0.1
+      transform_tolerance: 0.3
       temperature: 0.3
       gamma: 0.015
       motion_model: "DiffDrive"

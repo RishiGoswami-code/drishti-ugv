@@ -51,6 +51,7 @@ class PerceptionNode(Node):
     def __init__(self) -> None:
         super().__init__("perception")
 
+        self.declare_parameter("use_detector", True)
         self.declare_parameter("weights", "yolo11n.pt")
         self.declare_parameter("confidence", 0.25)
         self.declare_parameter("device", "cuda:0")
@@ -120,7 +121,13 @@ class PerceptionNode(Node):
         rate = float(self.get_parameter("publish_rate").value)
         self.create_timer(1.0 / max(rate, 1.0), self.publish_health)
 
-        self.load_model()
+        self.use_detector = bool(self.get_parameter("use_detector").value)
+        if self.use_detector:
+            self.load_model()
+        else:
+            self.get_logger().warn(
+                "running without a detector: obstacles come from depth alone, "
+                "and confidence is the fixed nominal value")
 
     def load_model(self) -> None:
         try:
@@ -156,6 +163,13 @@ class PerceptionNode(Node):
         # and it must still be caught when inference is unavailable (D19).
         static_for = self.frame_change.update(
             self.frame_signature(frame), stamp, self.moving(stamp))
+
+        if not self.use_detector:
+            with self.lock:
+                self.last_rgb_stamp = stamp
+                self.rgb_static_for = static_for
+                self.pipeline_ok = True
+            return
 
         if not self.detector.loaded:
             with self.lock:

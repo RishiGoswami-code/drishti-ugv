@@ -85,8 +85,9 @@ rtabmap:
     Kp/DetectorStrategy: "6"               # 6 = GFTT/BRIEF
     Reg/Strategy: "0"                      # 0 = visual
     Reg/Force3DoF: "true"                  # ground vehicle: planar constraint
-    Optimizer/Strategy: "1"                # 1 = g2o
-    Optimizer/Robust: "true"
+    # Bad loop closures are rejected by RGBD/OptimizeMaxError, on by default.
+    # Optimizer/Robust is its alternative and must not be combined with it.
+    Optimizer/Robust: "false"
 
     # 2D occupancy grid for Nav2's global costmap.
     Grid/FromDepth: "true"

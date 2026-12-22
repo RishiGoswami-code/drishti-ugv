@@ -32,12 +32,51 @@ import os
 from ament_index_python.packages import get_package_share_directory
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
+from launch.actions import (
+    DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, OpaqueFunction)
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PythonExpression
 
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetRemap
+
+from drishti_eval.faults import PRODUCERS, scenario
+
+
+def faults(context):
+    """The faults to inject in this run, or None."""
+    name = LaunchConfiguration('fault').perform(context)
+    return scenario(name) if name else None
+
+
+def shadow(context, group):
+    """Move the faulted topics this group publishes to /raw/..., where the
+    injector picks them up. Everything downstream keeps its topic names."""
+    schedule = faults(context)
+    return [SetRemap(PRODUCERS[t][1], '/raw' + t)
+            for t in (schedule.topics() if schedule else ())
+            if PRODUCERS[t][0] == group]
+
+
+def injector(context):
+    if faults(context) is None:
+        return []
+    if LaunchConfiguration('sim').perform(context) != 'gazebo':
+        raise RuntimeError('fault injection needs sim:=gazebo; the Isaac Sim '
+                           'backend publishes its topics outside this launch')
+    return [Node(
+        package='drishti_eval', executable='fault_injector',
+        name='fault_injector', output='screen',
+        parameters=[{
+            'use_sim_time': True,
+            'scenario': LaunchConfiguration('fault').perform(context),
+            'onset': float(LaunchConfiguration('fault_onset').perform(context)),
+        }])]
+
+
+def shadowed(group, action, condition):
+    return GroupAction(condition=condition, actions=[
+        OpaqueFunction(function=shadow, args=[group]), action])
 
 
 def generate_launch_description():
@@ -64,18 +103,31 @@ def generate_launch_description():
         DeclareLaunchArgument('slam', default_value='true'),
         DeclareLaunchArgument('perception', default_value='true'),
         DeclareLaunchArgument('terrain', default_value='false'),
+        DeclareLaunchArgument('detector', default_value='true'),
+        DeclareLaunchArgument(
+            'fault', default_value='',
+            description='Failure scenario from drishti_eval/faults.py; empty '
+                        'for a clean run.'),
+        DeclareLaunchArgument(
+            'fault_onset', default_value='-1.0',
+            description='Seconds after the vehicle starts moving at which the '
+                        'first fault begins. Negative keeps the schedule.'),
         # Gazebo backend only.
         DeclareLaunchArgument('x', default_value='0.0'),
         DeclareLaunchArgument('y', default_value='0.0'),
         DeclareLaunchArgument('z', default_value='0.15'),
         DeclareLaunchArgument('yaw', default_value='0.0'),
 
+        OpaqueFunction(function=injector),
+
         *[
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    os.path.join(pkg_bringup, 'launch', name + '.launch.py')),
-                launch_arguments={'use_sim_time': 'true'}.items(),
-                condition=IfCondition(LaunchConfiguration(name)),
+            shadowed(
+                name,
+                IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(
+                        os.path.join(pkg_bringup, 'launch', name + '.launch.py')),
+                    launch_arguments={'use_sim_time': 'true'}.items()),
+                IfCondition(LaunchConfiguration(name)),
             )
             for name in ('slam', 'perception', 'terrain')
         ],
@@ -91,24 +143,28 @@ def generate_launch_description():
                 ["'", LaunchConfiguration('sim'), "' == 'isaac'"])),
         ),
 
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(
-                os.path.join(pkg_sim, 'launch', 'sim.launch.py')),
-            launch_arguments={
-                'world': LaunchConfiguration('world'),
-                'headless': LaunchConfiguration('headless'),
-                'x': LaunchConfiguration('x'),
-                'y': LaunchConfiguration('y'),
-                'z': LaunchConfiguration('z'),
-                'yaw': LaunchConfiguration('yaw'),
-            }.items(),
-            condition=IfCondition(PythonExpression(
+        shadowed(
+            'sim',
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    os.path.join(pkg_sim, 'launch', 'sim.launch.py')),
+                launch_arguments={
+                    'world': LaunchConfiguration('world'),
+                    'headless': LaunchConfiguration('headless'),
+                    'x': LaunchConfiguration('x'),
+                    'y': LaunchConfiguration('y'),
+                    'z': LaunchConfiguration('z'),
+                    'yaw': LaunchConfiguration('yaw'),
+                }.items(),
+            ),
+            IfCondition(PythonExpression(
                 ["'", LaunchConfiguration('sim'), "' == 'gazebo'"])),
         ),
 
         GroupAction(
             condition=IfCondition(LaunchConfiguration('nav2')),
             actions=[
+                OpaqueFunction(function=shadow, args=['nav2']),
                 IncludeLaunchDescription(
                     PythonLaunchDescriptionSource(
                         os.path.join(pkg_bringup, 'launch', 'nav2.launch.py')),

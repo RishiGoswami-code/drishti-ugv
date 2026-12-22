@@ -132,7 +132,7 @@ private:
     p.watchdog_period = declare_parameter<double>("watchdog_period", p.watchdog_period);
     p.t_frame_static = declare_parameter<double>("t_frame_static", p.t_frame_static);
 
-    t_plan_stale_ = declare_parameter<double>("t_plan_stale", 2.0);
+    t_plan_stale_ = declare_parameter<double>("t_plan_stale", 8.0);
     t_cmd_stale_ = declare_parameter<double>("t_cmd_stale", 0.5);
     t_pose_stale_ = declare_parameter<double>("t_pose_stale", 1.5);
 
@@ -263,14 +263,14 @@ private:
   // load_params(), which assigns these three via declare_parameter(). C++
   // initializes members in declaration order regardless of the constructor
   // initializer-list order, so if these were declared after core_, their own
-  // in-class default initializers ({2.0}, {0.5}, {1.5}) would run right after
+  // in-class default initializers ({8.0}, {0.5}, {1.5}) would run right after
   // load_params() and silently clobber whatever value it just assigned --
   // any params.yaml override of t_plan_stale/t_cmd_stale/t_pose_stale would
   // then be discarded with no error. Declaring them first means their
   // defaults apply BEFORE load_params() runs, so its assignment is the one
   // that sticks.
   bool use_twist_stamped_{false};
-  double t_plan_stale_{2.0};
+  double t_plan_stale_{8.0};
   double t_cmd_stale_{0.5};
   double t_pose_stale_{1.5};
 

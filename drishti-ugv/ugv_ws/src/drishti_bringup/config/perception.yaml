@@ -16,6 +16,9 @@ perception:
     # blows the perception latency budget is worse than a smaller one that
     # meets it -- SPEC.md §8 allows 100 ms, and a late detection of a
     # pedestrian is not a detection.
+    # false: depth geometry only. For machines without a GPU, where the detector
+    # is too slow and its absence would hold the vehicle at v_slow.
+    use_detector: true
     weights: "yolo11n.pt"
     device: "cuda:0"
     image_size: 640

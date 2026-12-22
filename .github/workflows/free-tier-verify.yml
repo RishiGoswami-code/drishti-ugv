@@ -23,7 +23,7 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -40,7 +40,8 @@ jobs:
               ros-jazzy-desktop ros-jazzy-navigation2 ros-jazzy-nav2-bringup \
               ros-jazzy-rtabmap-ros ros-jazzy-grid-map ros-jazzy-vision-msgs \
               ros-jazzy-cv-bridge ros-jazzy-ros-gz ros-jazzy-ros-gz-bridge \
-              ros-jazzy-ros-gz-sim python3-colcon-common-extensions \
+              ros-jazzy-ros-gz-sim ros-jazzy-rosbag2-storage-mcap \
+              libegl1 libgl1-mesa-dri python3-colcon-common-extensions \
               python3-rosdep python3-vcstool
           sudo rosdep init 2>/dev/null || true
           rosdep update
@@ -81,62 +82,49 @@ jobs:
           timeout 5 ros2 topic info /cmd_vel --verbose 2>&1 | tee /tmp/cmd_vel_info.txt
           wait $launch || true
 
-      # ---------------------------------------------------------------------
-      # Phase 1: every Nav2 server reaches "active", and the supervisor is
-      # still the only publisher on /cmd_vel. This step FAILS the job if not.
-      # No goal is sent, so it does not show that the vehicle can navigate.
-      #
-      # The static map -> odom transform stands in for RTAB-Map (Phase 2):
-      # planner_server cannot activate without a map frame. It is started here
-      # and not in a launch file so that it cannot leak into a real run.
-      #
-      # Needs the Phase-1-only stub below,
-      # because bringup.launch.py does not wire in Phase 4 perception yet,
-      # and "no /perception/health ever arrives" is itself a stop condition
-      # (CONTRIBUTING.md rule 2). See ugv_ws/tools/phase1_stub_perception_health.py
-      # -- delete that stub the day real perception is wired in.
-      # ---------------------------------------------------------------------
-      - name: Phase 1 -- Nav2 bring-up in Gazebo (headless), with the Phase-1 stub
+      - name: C++ cores -- unit tests, and parity with the Python prototype
         working-directory: drishti-ugv/ugv_ws
         run: |
-          source /opt/ros/jazzy/setup.bash
-          source install/setup.bash
-          export DISPLAY=""
-          (python3 tools/phase1_stub_perception_health.py > /tmp/stub_health.log 2>&1 &)
-          (ros2 run tf2_ros static_transform_publisher --frame-id map --child-frame-id odom > /tmp/stub_map_odom.log 2>&1 &)
-          sleep 2
-          (ros2 launch drishti_bringup bringup.launch.py sim:=gazebo world:=easy.sdf headless:=true > /tmp/bringup.log 2>&1 &)
-          active=false
-          deadline=$((SECONDS + 150))
-          while [ $SECONDS -lt $deadline ]; do
-            if timeout 10 ros2 service call /lifecycle_manager_navigation/is_active \
-                std_srvs/srv/Trigger 2>&1 | tee /tmp/nav2_active.log | grep -q "success=True"; then
-              active=true
-              break
-            fi
-            sleep 3
+          for pair in drishti_safety:supervisor_core drishti_traversability:traversability_core; do
+            pkg=src/${pair%%:*}; core=${pair##*:}
+            g++ -std=c++17 -Wall -Wextra -I"$pkg/include" "$pkg/src/$core.cpp" \
+                "$pkg/test/test_$core.cpp" -o "/tmp/test_$core"
+            "/tmp/test_$core"
           done
-          echo "---- Nav2 server states ----"
-          for n in controller_server smoother_server planner_server behavior_server bt_navigator; do
-            echo "$n: $(timeout 10 ros2 lifecycle get /$n 2>&1 | tail -1)"
-          done | tee /tmp/nav2_states.log
-          echo "---- velocity topics ----"
-          timeout 10 ros2 topic info /cmd_vel --verbose 2>&1 | tee /tmp/cmd_vel_with_nav2.log || true
-          timeout 10 ros2 topic info /cmd_vel_nav --verbose 2>&1 | tee /tmp/cmd_vel_nav.log || true
-          echo "---- TF tree ----"
-          timeout 15 ros2 run tf2_tools view_frames 2>&1 | tee /tmp/tf_frames.log || true
-          if [ "$active" != true ]; then
-            echo "::error::Nav2 did not become active"
-            tail -n 120 /tmp/bringup.log
-            exit 1
-          fi
-          grep -q "^Publisher count: 1$" /tmp/cmd_vel_with_nav2.log
-          grep -A3 "^Publisher count" /tmp/cmd_vel_with_nav2.log | grep -q "Node name: safety_supervisor"
+          python3 ../../prototype/tools/check_parity.py
+
+      # ---------------------------------------------------------------------
+      # The whole stack with nothing stubbed: Gazebo, RTAB-Map, depth
+      # perception, Nav2 and the supervisor drive to one goal. Fails unless
+      # ground truth says the vehicle arrived. No detector: there is no GPU.
+      # ---------------------------------------------------------------------
+      - name: One goal in Gazebo, nothing stubbed
+        run: |
+          OUT=/tmp/goal bash drishti-ugv/cloud/gcp_run_goal.sh easy.sdf 8 0 || {
+            tail -n 150 /tmp/goal/stack.log; exit 1; }
+          grep -q "^Publisher count: 1$" /tmp/goal/cmd_vel.txt
+
+      # The case the project exists for. It must be reported as what it is, and
+      # must not end against a rock.
+      - name: Frozen depth halts the vehicle
+        run: |
+          OUT=/tmp/freeze bash drishti-ugv/cloud/gcp_run_goal.sh easy.sdf 8 0 \
+              fault:=T17_depth_freeze fault_onset:=2 || true
+          python3 - <<'PY'
+          import json
+          r = json.load(open("/tmp/freeze/result.json"))
+          assert r["faults"], "the fault was never injected"
+          assert "depth frozen; frames unchanging" in r["safety_ticks"], r
+          assert r["status"] == "halted after fault" and not r["collision"], r
+          PY
 
       - name: Upload logs as artifacts (the log content is the evidence, not the pass mark)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: drishti-free-tier-run-${{ github.run_number }}
-          path: /tmp/*.log
+          path: |
+            /tmp/*.log
+            /tmp/goal
+            /tmp/freeze
           if-no-files-found: warn

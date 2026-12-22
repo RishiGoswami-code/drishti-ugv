@@ -85,6 +85,11 @@
           <material>
             <ambient>0.18 0.15 0.11 1</ambient>
             <diffuse>0.26 0.22 0.16 1</diffuse>
+            <!-- SLAM needs something to track; a flat colour has nothing. -->
+            <pbr><metal>
+              <albedo_map>ground.png</albedo_map>
+              <roughness>1.0</roughness><metalness>0.0</metalness>
+            </metal></pbr>
           </material>
         </visual>
       </link>

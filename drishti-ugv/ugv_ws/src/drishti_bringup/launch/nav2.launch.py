@@ -88,6 +88,9 @@ def generate_launch_description():
             output='screen',
             parameters=[clock, {
                 'autostart': True,
+                # Real seconds. The default 4 shuts Nav2 down when software
+                # rendering starves it; the supervisor stops on silence anyway.
+                'bond_timeout': 20.0,
                 'node_names': [name for _, name, _ in SERVERS],
             }],
         ),

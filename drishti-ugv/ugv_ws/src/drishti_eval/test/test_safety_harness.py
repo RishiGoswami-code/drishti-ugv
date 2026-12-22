@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from drishti_eval.faults import (  # noqa: E402
-    FAILURE_SCENARIOS, Fault, FaultKind, FaultSchedule, scenario)
+    FAILURE_SCENARIOS, PRODUCERS, Fault, FaultKind, FaultSchedule, scenario)
 from drishti_eval.latency import (  # noqa: E402
     BUDGET_STRETCH_S, BUDGET_PROTOTYPE_S, Sample, format_summary,
     measure_all, measure_stop, summarise)
@@ -48,6 +48,26 @@ def CLOSE(a, b, tol=1e-9, note=""):
         _failures += 1
         print("  FAIL  [%s] line %d %s got %r want %.9g"
               % (_case, inspect.currentframe().f_back.f_lineno, note, a, b))
+
+
+def test_schedules_can_be_moved_to_an_onset():
+    case("starting_at moves the first fault and keeps the spacing")
+    moved = scenario("T16_T18_combined").starting_at(3.0)
+    times = [t for t, _ in moved.injection_times()]
+    CLOSE(times[0], 3.0)
+    CLOSE(times[1], 3.5)
+    CHECK(moved.kind_for("/camera/rgb/image_raw", 2.9) is None)
+    CHECK(moved.kind_for("/camera/rgb/image_raw", 3.0) is FaultKind.SILENCE)
+    # Before the vehicle moves the injector's clock reads -1.
+    for name, schedule in FAILURE_SCENARIOS.items():
+        CHECK(not schedule.starting_at(0.0).active(-1.0), name)
+
+
+def test_every_fault_has_a_publisher_to_shadow():
+    case("a scenario whose topic is not in PRODUCERS could never be injected")
+    for name, schedule in FAILURE_SCENARIOS.items():
+        for topic in schedule.topics():
+            CHECK(topic in PRODUCERS, "%s: %s" % (name, topic))
 
 
 def driving(t0=0.0, t1=20.0, hz=50.0, speed=0.8):

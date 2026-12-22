@@ -114,6 +114,11 @@ from the pass/fail mark alone:
 Checked offline only, not yet compiled or run in ROS:
 
 - the camera frame, SLAM, costmap and terrain-layer changes made after 8f14187
+- fault injection through `bringup.launch.py fault:=...`, obstacle clearance from
+  ground truth, and the seeded batch runner `cloud/gcp_run_suite.sh`
+- simulated depth noise and textured ground, which the freeze check and SLAM
+  respectively depend on
+- the CI goal run and frozen-depth run, which replace the stubbed Nav2 step
 - the supervisor's escape rule and `DEPTH_FROZEN`; their C++ tests are written
   but have not been executed
 - the browser lab page still shows the previous stop rules, because its
@@ -129,6 +134,7 @@ work that needs a running system:
 
 - the Dynamic and Adversarial worlds (T08–T15, T20)
 - a segmenter, and semantic layers written into the elevation map
+- applying the sampled light, noise and friction values, which nothing uses yet
 - executing the suite and recording actual numbers
 - Phase 7 optimisation, which is meaningless before a profile exists
 

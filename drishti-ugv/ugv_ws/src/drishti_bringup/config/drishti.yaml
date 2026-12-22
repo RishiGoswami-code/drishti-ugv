@@ -64,7 +64,10 @@ safety_supervisor:
     # RTAB-Map publishes a pose once per detection, at 2 Hz (rtabmap.yaml), so
     # this must span several of them. At 0.5 s it tripped between poses.
     t_pose_stale: 1.50          # s, max age of a localisation pose
-    t_plan_stale: 2.00          # s, max age of a /plan before it is unusable
+    # Nav2 does not replan during a recovery, and a spin takes about 5 s. At
+    # 2 s the supervisor cut every recovery short. An empty plan still stops
+    # the vehicle at once.
+    t_plan_stale: 8.00          # s, max age of a /plan before it is unusable
     t_cmd_stale: 0.50           # s, max age of a Nav2 command before STOP
 
     # --- supervisor tick --------------------------------------------------

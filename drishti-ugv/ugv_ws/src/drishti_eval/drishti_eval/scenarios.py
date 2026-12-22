@@ -38,6 +38,19 @@ SPAWN_Z: Dict[str, float] = {
 }
 
 
+
+def ground_height(world: str) -> float:
+    """Height of the surface the vehicle is spawned on."""
+    return SPAWN_Z.get(world, SPAWN_Z["easy.sdf"]) - SPAWN_Z["easy.sdf"]
+
+
+#: Obstacles close to where goals are drawn: x, y, radius of the circle round it.
+NEAR_GOALS: Dict[str, Tuple[Tuple[float, float, float], ...]] = {
+    "easy.sdf": ((7.4, 2.6, 0.33),),
+}
+GOAL_MARGIN_M = 1.2
+
+
 @dataclass(frozen=True)
 class Randomisation:
     """SPEC.md §10.3 domain randomisation, as sampled for one mission."""
@@ -122,6 +135,11 @@ def generate(seed: int,
     # detour that T07 is actually testing.
     goal_x = rng.uniform(8.0, 12.0) if world != "hard.sdf" else rng.uniform(16.0, 22.0)
     goal = (goal_x, rng.uniform(-2.0, 2.0))
+    # The supervisor refuses to advance within d_emergency of an obstacle, so a
+    # goal beside one can fail without anything being wrong. Draw again.
+    while any(math.dist(goal, (x, y)) < r + GOAL_MARGIN_M
+              for x, y, r in NEAR_GOALS.get(world, ())):
+        goal = (rng.uniform(8.0, 12.0), rng.uniform(-2.0, 2.0))
 
     randomisation = Randomisation(
         sun_azimuth_deg=rng.uniform(0.0, 360.0),

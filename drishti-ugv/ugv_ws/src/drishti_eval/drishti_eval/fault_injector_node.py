@@ -8,12 +8,14 @@ scheduled fault in between:
     /camera/rgb/image_raw  -->  [injector]  -->  /camera/rgb/image_raw
          (from the bridge)                        (as the stack sees it)
 
-Remapping is done in the launch file: the bridge is pointed at a `raw_` prefix
-and the injector republishes onto the real name, so nothing downstream knows it
-is there.
+bringup.launch.py does the remapping (fault:=<scenario>): the real publisher is
+moved to /raw/... and the injector republishes onto the real name, so nothing
+downstream knows it is there.
 
-All schedule logic is in faults.py, which is tested (111 checks with
-latency.py). This file only applies it.
+Schedule times count from the moment the vehicle first moves, not from start-up,
+whose length depends on the machine.
+
+All schedule logic is in faults.py, which is tested. This file only applies it.
 
 TWO THINGS IT MUST GET RIGHT
 
@@ -22,22 +24,23 @@ TWO THINGS IT MUST GET RIGHT
    suppressed a topic without recording precisely when would make the whole
    Phase 5 acceptance criterion unmeasurable.
 
-2. FREEZE republishes the held message with a FRESH stamp. That is the point of
+2. FREEZE replaces each arriving message with the held one and gives it the new
+   message's stamp, so rate and stereo pairing stay exactly as they were. That is the point of
    the frozen-camera case: the stream stays live and starts lying, and a stack
    that only checks liveness sails past it. Restamping is the fault, not a bug.
 
-!! UNVERIFIED !! Never executed -- no machine on the project has ROS 2.
+!! UNVERIFIED !! Never executed in ROS.
 """
 from __future__ import annotations
 
-from typing import Dict, Optional
+from typing import Dict
 
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
-from rclpy.serialization import deserialize_message, serialize_message
 from rosidl_runtime_py.utilities import get_message
 
+from nav_msgs.msg import Odometry
 from std_msgs.msg import String
 
 from .faults import FaultKind, FaultSchedule, scenario
@@ -50,7 +53,8 @@ class FaultInjectorNode(Node):
 
         self.declare_parameter("scenario", "T16_camera_dropout")
         self.declare_parameter("source_prefix", "raw")
-        self.declare_parameter("republish_rate", 30.0)
+        self.declare_parameter("onset", -1.0)
+        self.declare_parameter("moving_speed", 0.05)
 
         name = self.get_parameter("scenario").value
         try:
@@ -58,9 +62,13 @@ class FaultInjectorNode(Node):
         except KeyError as exc:
             self.get_logger().fatal(str(exc))
             raise
+        onset = float(self.get_parameter("onset").value)
+        if onset >= 0.0:
+            self.schedule = self.schedule.starting_at(onset)
 
         self.prefix = self.get_parameter("source_prefix").value
-        self.started = self.get_clock().now()
+        self.moving_speed = float(self.get_parameter("moving_speed").value)
+        self.started = None                          # when it first moved
         self.held: Dict[str, object] = {}
         self.announced: Dict[str, bool] = {}
 
@@ -69,11 +77,9 @@ class FaultInjectorNode(Node):
 
         self.subs = {}
         self.pubs = {}
-        for topic in self.schedule.topics():
-            self._bridge_topic(topic)
-
-        rate = float(self.get_parameter("republish_rate").value)
-        self.create_timer(1.0 / max(rate, 1.0), self.on_tick)
+        self.create_subscription(Odometry, "/odom", self.on_odom, 10)
+        # Publishers appear one by one while the stack starts, so keep looking.
+        self.create_timer(0.5, self.find_sources)
 
         self.get_logger().warn(
             "FAULT INJECTOR ACTIVE: scenario %s, %d fault(s) on %s. "
@@ -83,34 +89,46 @@ class FaultInjectorNode(Node):
         for t, label in self.schedule.injection_times():
             self.get_logger().info("  t+%.1f s  %s" % (t, label))
 
+    def find_sources(self) -> None:
+        for topic in self.schedule.topics():
+            if topic not in self.subs:
+                self._bridge_topic(topic)
+
     def _bridge_topic(self, topic: str) -> None:
         """Subscribe to the shadowed source and republish onto `topic`.
 
-        The message type is resolved lazily from the first publisher seen, so
-        the injector does not need to know the type of everything it can break.
+        Type and reliability come from the real publisher, so the injector does
+        not need to know what it is breaking. It publishes reliably, which every
+        subscriber accepts.
         """
         source = "/%s%s" % (self.prefix, topic)
-        qos = QoSProfile(depth=1)
-        qos.reliability = ReliabilityPolicy.BEST_EFFORT
-
-        types = self.get_publishers_info_by_topic(source)
-        if not types:
-            self.get_logger().warn(
-                "no publisher on %s yet; the injector cannot bridge %s until "
-                "one appears. Check the launch remapping." % (source, topic))
+        found = self.get_publishers_info_by_topic(source)
+        if not found:
             return
-
-        type_name = types[0].topic_type
+        type_name = found[0].topic_type
         msg_type = get_message(type_name)
-        self.pubs[topic] = self.create_publisher(msg_type, topic, qos)
+        incoming = QoSProfile(
+            depth=5, reliability=found[0].qos_profile.reliability)
+        self.pubs[topic] = self.create_publisher(
+            msg_type, topic,
+            QoSProfile(depth=5, reliability=ReliabilityPolicy.RELIABLE))
         self.subs[topic] = self.create_subscription(
             msg_type, source,
-            lambda msg, tp=topic: self.on_message(tp, msg), qos)
+            lambda msg, tp=topic: self.on_message(tp, msg), incoming)
         self.get_logger().info("bridging %s -> %s (%s)"
                                % (source, topic, type_name))
 
+    def now(self) -> float:
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    def on_odom(self, msg: Odometry) -> None:
+        if self.started is None and abs(
+                msg.twist.twist.linear.x) > self.moving_speed:
+            self.started = self.now()
+
     def elapsed(self) -> float:
-        return (self.get_clock().now() - self.started).nanoseconds * 1e-9
+        """Seconds since the vehicle first moved; negative before that."""
+        return -1.0 if self.started is None else self.now() - self.started
 
     def announce(self, topic: str, kind: FaultKind, t: float) -> None:
         """Record the exact injection instant. This is t0 for stop latency."""
@@ -119,7 +137,8 @@ class FaultInjectorNode(Node):
             return
         self.announced[key] = True
         msg = String()
-        msg.data = "%.6f %s %s" % (t, kind.value, topic)
+        # Absolute simulated time, comparable with every header stamp.
+        msg.data = "%.6f %s %s" % (self.now(), kind.value, topic)
         self.events.publish(msg)
         self.get_logger().warn("INJECTED t+%.3f s  %s on %s"
                                % (t, kind.value, topic))
@@ -140,7 +159,12 @@ class FaultInjectorNode(Node):
             return                                  # drop it entirely
 
         if kind is FaultKind.FREEZE:
-            return                                  # the timer republishes
+            held = self.held.get(topic)
+            if held is not None:
+                if hasattr(held, "header"):
+                    held.header.stamp = msg.header.stamp
+                self.pubs[topic].publish(held)
+            return
 
         if kind is FaultKind.STALE_STAMP:
             held = self.held.get(topic)
@@ -161,21 +185,6 @@ class FaultInjectorNode(Node):
             if topic in self.pubs:
                 self.pubs[topic].publish(self._nanned(msg))
             return
-
-    def on_tick(self) -> None:
-        """Republish held messages for FREEZE faults, with a fresh stamp."""
-        t = self.elapsed()
-        for topic, pub in self.pubs.items():
-            if self.schedule.kind_for(topic, t) is not FaultKind.FREEZE:
-                continue
-            held = self.held.get(topic)
-            if held is None:
-                continue
-            if hasattr(held, "header"):
-                # Deliberate: a frozen camera looks perfectly alive. This is
-                # the fault, not an oversight.
-                held.header.stamp = self.get_clock().now().to_msg()
-            pub.publish(held)
 
     @staticmethod
     def _emptied(msg):

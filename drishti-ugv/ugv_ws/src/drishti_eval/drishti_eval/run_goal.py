@@ -10,7 +10,7 @@ frame. After that, ground truth is only recorded, never fed back.
 
 Distance to goal is judged from ground truth, not from the robot's own
 estimate: Nav2 reporting success only means the robot believes it arrived.
-Contact is NOT measured here, so a result says nothing about collisions.
+Clearance to the obstacles comes from the same track; see clearance.py.
 """
 from __future__ import annotations
 
@@ -21,6 +21,9 @@ import sys
 import time
 from collections import Counter
 from typing import Tuple
+
+from .clearance import CONTACT_M, closest, obstacles
+from .scenarios import ground_height
 
 
 def world_to_map(goal: Tuple[float, float],
@@ -45,28 +48,49 @@ def main(argv=None) -> int:
                         help="simulated seconds once the goal is accepted")
     parser.add_argument("--wall-timeout", type=float, default=900.0,
                         help="real seconds for the whole run")
+    parser.add_argument("--ready-timeout", type=float, default=300.0,
+                        help="real seconds to wait for the stack to come up")
+    parser.add_argument("--stall", type=float, default=60.0,
+                        help="simulated seconds without movement that end the "
+                             "run; 10 once a fault has been injected")
+    parser.add_argument("--world", default="easy.sdf",
+                        help="world file, for the distance to its obstacles")
     parser.add_argument("--out", default="")
     args = parser.parse_args(argv)
 
+    import os
+
     import rclpy
     from action_msgs.msg import GoalStatus
+    from ament_index_python.packages import get_package_share_directory
     from drishti_msgs.msg import SafetyState
     from geometry_msgs.msg import PoseWithCovarianceStamped
     from nav2_msgs.action import NavigateToPose
     from nav_msgs.msg import Odometry
     from rclpy.action import ActionClient
     from rclpy.parameter import Parameter
+    from std_msgs.msg import String
+
+    with open(os.path.join(get_package_share_directory("drishti_sim"), "worlds",
+                           args.world), encoding="utf-8") as fh:
+        scenery = obstacles(fh.read(), ground_height(args.world))
 
     rclpy.init()
     node = rclpy.create_node("run_goal", parameter_overrides=[
         Parameter("use_sim_time", value=True)])
-    truth, estimate, safety, track = [], [], [], []
+    truth, estimate, safety, track, faults = [], [], [], [], []
+    moved = {"at": (0.0, 0.0), "t": 0.0}
     ticks: Counter = Counter()
+
+    def now():
+        return node.get_clock().now().nanoseconds * 1e-9
 
     def on_truth(msg):
         p = msg.pose.pose
         truth[:] = [(p.position.x, p.position.y, yaw_of(p.orientation))]
-        track.append(truth[0][:2])
+        track.append(truth[0])
+        if math.dist(truth[0][:2], moved["at"]) > 0.05:
+            moved.update(at=truth[0][:2], t=now())
 
     def on_estimate(msg):
         p = msg.pose.pose
@@ -81,14 +105,16 @@ def main(argv=None) -> int:
     node.create_subscription(PoseWithCovarianceStamped,
                              "/rtabmap/localization_pose", on_estimate, 10)
     node.create_subscription(SafetyState, "/safety/state", on_safety, 10)
+    node.create_subscription(
+        String, "/fault_events", lambda m: faults.append(m.data), 10)
     client = ActionClient(node, NavigateToPose, "navigate_to_pose")
 
     wall_end = time.monotonic() + args.wall_timeout
     result = {"goal_world": list(args.goal), "status": "", "goal_reached": False,
-              "collisions": "not measured"}
+              "world": args.world, "collision": None}
 
-    def spin_until(condition) -> bool:
-        while time.monotonic() < wall_end:
+    def spin_until(condition, until=wall_end) -> bool:
+        while time.monotonic() < min(until, wall_end):
             if condition():
                 return True
             rclpy.spin_once(node, timeout_sec=0.1)
@@ -98,6 +124,10 @@ def main(argv=None) -> int:
         result["status"] = status
         result["last_safety_reason"] = safety[0] if safety else None
         result["safety_ticks"] = dict(ticks)
+        result["faults"] = list(faults)
+        gap, name = closest(track, scenery)
+        result["min_clearance_m"], result["nearest_obstacle"] = gap, name
+        result["collision"] = None if gap is None else gap <= CONTACT_M
         text = json.dumps(result, indent=2)
         print(text)
         if args.out:
@@ -111,7 +141,8 @@ def main(argv=None) -> int:
     # than that one means an input is still missing.
     if not spin_until(lambda: truth and estimate and safety
                       and client.server_is_ready()
-                      and safety[0] == "no valid path"):
+                      and safety[0] == "no valid path",
+                      time.monotonic() + args.ready_timeout):
         result["have"] = {"truth": bool(truth), "slam_pose": bool(estimate),
                           "slam_covariance": estimate[0][2] if estimate else None,
                           "safety": bool(safety),
@@ -142,13 +173,18 @@ def main(argv=None) -> int:
 
     ticks.clear()
     track.clear()
-    start = node.get_clock().now().nanoseconds * 1e-9
+    start = now()
+    moved["t"] = start
     done = handle.get_result_async()
 
     def elapsed():
-        return node.get_clock().now().nanoseconds * 1e-9 - start
+        return now() - start
 
-    spin_until(lambda: done.done() or elapsed() > args.timeout)
+    def stalled():
+        # A halted vehicle has nothing more to show, and the machine is billed.
+        return now() - moved["t"] > (min(args.stall, 10.0) if faults else args.stall)
+
+    spin_until(lambda: done.done() or elapsed() > args.timeout or stalled())
     finished = done.done()
     result["elapsed_sim_s"] = elapsed()
     if not finished:
@@ -158,12 +194,14 @@ def main(argv=None) -> int:
 
     x, y, _ = truth[0]
     result["distance_to_goal_m"] = math.hypot(x - args.goal[0], y - args.goal[1])
-    result["travelled_m"] = sum(math.dist(a, b) for a, b in zip(track, track[1:]))
+    result["travelled_m"] = sum(
+        math.dist(a[:2], b[:2]) for a, b in zip(track, track[1:]))
     tx, ty = world_to_map((x, y), spawn)
     result["slam_error_m"] = math.hypot(estimate[0][0] - tx, estimate[0][1] - ty)
     result["goal_reached"] = result["distance_to_goal_m"] <= args.tolerance
     if not finished:
-        return finish("timeout")
+        return finish("timeout" if elapsed() > args.timeout else
+                      "halted after fault" if faults else "stalled")
     ok = done.result().status == GoalStatus.STATUS_SUCCEEDED
     return finish("nav2 succeeded" if ok else "nav2 failed")
 
