@@ -183,6 +183,9 @@
     The <pose> is the opposite: a Gazebo camera looks along its own +X, so it is
     posed in the body-convention camera_link. Posed in the optical frame it
     would look out of the right-hand side of the vehicle.
+
+    camera_info_topic is explicit because Gazebo's default drops the last part
+    of <topic>: all three cameras would share /camera/camera_info.
   -->
   <gazebo reference="camera_link">
     <sensor name="camera_left" type="camera">
@@ -192,6 +195,7 @@
       <update_rate>30</update_rate>
       <always_on>1</always_on>
       <camera>
+        <camera_info_topic>camera/left/camera_info</camera_info_topic>
         <horizontal_fov>1.3962634</horizontal_fov>
         <image><width>640</width><height>480</height><format>R8G8B8</format></image>
         <clip><near>0.05</near><far>60.0</far></clip>
@@ -206,6 +210,7 @@
       <update_rate>30</update_rate>
       <always_on>1</always_on>
       <camera>
+        <camera_info_topic>camera/right/camera_info</camera_info_topic>
         <horizontal_fov>1.3962634</horizontal_fov>
         <image><width>640</width><height>480</height><format>R8G8B8</format></image>
         <clip><near>0.05</near><far>60.0</far></clip>
@@ -225,6 +230,7 @@
       <update_rate>30</update_rate>
       <always_on>1</always_on>
       <camera>
+        <camera_info_topic>camera/depth/camera_info</camera_info_topic>
         <horizontal_fov>1.3962634</horizontal_fov>
         <image><width>640</width><height>480</height><format>R_FLOAT32</format></image>
         <clip><near>0.10</near><far>20.0</far></clip>

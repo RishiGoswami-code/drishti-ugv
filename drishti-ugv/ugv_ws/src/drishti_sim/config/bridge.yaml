@@ -5,12 +5,9 @@
 # SPEC.md section 4.1 contract and does not change. When a real camera driver
 # replaces Gazebo, only this file and the launch that starts it are deleted.
 #
-# !! VERIFY ON FIRST RUN !! The gz_topic_name values follow the gz-sim
-# convention that a sensor with <topic>foo</topic> publishes its image on
-# /foo and its calibration on /foo/camera_info, and that a depth_camera adds
-# /foo/points. Confirm against `gz topic -l` with the world running before
-# trusting this file -- a silently wrong topic name looks exactly like a dead
-# sensor, and the supervisor will (correctly) sit in STOP.
+# A silently wrong topic name looks exactly like a dead sensor, and the
+# supervisor will (correctly) sit in STOP. The gz_topic_name of every sensor is
+# declared in drishti.urdf.xacro; tools/check_robot_description.py compares them.
 
 # ------------------------------------------------------------------ clock
 # Without this nothing can honour use_sim_time and every timestamp in the

@@ -47,6 +47,7 @@ jobs:
           rosdep update
 
       - name: Build (first-ever colcon build of this workspace)
+        id: build
         working-directory: drishti-ugv/ugv_ws
         run: |
           source /opt/ros/jazzy/setup.bash
@@ -100,15 +101,16 @@ jobs:
       # ---------------------------------------------------------------------
       - name: One goal in Gazebo, nothing stubbed
         run: |
-          OUT=/tmp/goal bash drishti-ugv/cloud/gcp_run_goal.sh easy.sdf 8 0 || {
+          RTF=0.12 OUT=/tmp/goal bash drishti-ugv/cloud/gcp_run_goal.sh easy.sdf 8 0 || {
             tail -n 150 /tmp/goal/stack.log; exit 1; }
           grep -q "^Publisher count: 1$" /tmp/goal/cmd_vel.txt
 
       # The case the project exists for. It must be reported as what it is, and
       # must not end against a rock.
       - name: Frozen depth halts the vehicle
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          OUT=/tmp/freeze bash drishti-ugv/cloud/gcp_run_goal.sh easy.sdf 8 0 \
+          RTF=0.12 OUT=/tmp/freeze bash drishti-ugv/cloud/gcp_run_goal.sh easy.sdf 8 0 \
               fault:=T17_depth_freeze fault_onset:=2 || true
           python3 - <<'PY'
           import json

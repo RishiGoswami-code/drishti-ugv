@@ -30,6 +30,8 @@ import re
 import sys
 from xml.etree import ElementTree as ET
 
+import yaml
+
 from xacro_subset import expand as _expand
 
 WS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -202,6 +204,24 @@ for gz in robot.findall("gazebo"):
         if fid and fid.endswith("_optical") and rel != "camera_link":
             fail("sensor %s is posed relative to %r; use camera_link"
                  % (sensor.get("name"), rel))
+
+print("\n7. every bridged sensor topic is one Gazebo publishes")
+published = set()
+for sensor in robot.iter("sensor"):
+    published.add("/" + sensor.findtext("topic").strip("/"))
+    info = sensor.findtext("camera/camera_info_topic")
+    if info:
+        published.add("/" + info.strip("/"))
+    elif sensor.find("camera") is not None:
+        fail("sensor %s has no camera_info_topic; Gazebo's default is shared by "
+             "all cameras" % sensor.get("name"))
+BRIDGE = os.path.join(WS, "src", "drishti_sim", "config", "bridge.yaml")
+for entry in yaml.safe_load(open(BRIDGE, encoding="utf-8")):
+    topic = entry["gz_topic_name"]
+    if topic.startswith(("/camera", "/imu")) and topic not in published:
+        fail("bridge.yaml listens on %s, which no sensor publishes" % topic)
+if not failures:
+    ok("%d sensor topics match" % len(published))
 
 print()
 if failures:

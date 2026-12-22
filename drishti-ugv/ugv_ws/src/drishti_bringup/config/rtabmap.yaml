@@ -63,7 +63,7 @@ rtabmap:
     subscribe_scan: false
     subscribe_odom_info: false
     approx_sync: false
-    queue_size: 30
+    sync_queue_size: 30
 
     # Start clean every run. Carrying a database between runs would let a
     # previous mission's map silently improve the next one's numbers, which
@@ -82,7 +82,7 @@ rtabmap:
     RGBD/AngularUpdate: "0.05"             # rad before a new node
     RGBD/LinearUpdate: "0.10"              # m before a new node
     Kp/MaxFeatures: "500"
-    Kp/DetectorStrategy: "6"               # 6 = GFTT/BRIEF
+    Kp/DetectorStrategy: "8"               # 8 = GFTT/ORB; BRIEF is not in Ubuntu's OpenCV
     Reg/Strategy: "0"                      # 0 = visual
     Reg/Force3DoF: "true"                  # ground vehicle: planar constraint
     # Bad loop closures are rejected by RGBD/OptimizeMaxError, on by default.
@@ -90,7 +90,7 @@ rtabmap:
     Optimizer/Robust: "false"
 
     # 2D occupancy grid for Nav2's global costmap.
-    Grid/FromDepth: "true"
+    Grid/Sensor: "1"                       # 1 = from the cameras
     Grid/RayTracing: "true"
     Grid/3D: "false"
     Grid/CellSize: "0.10"

@@ -3,6 +3,9 @@
 # Usage: bash cloud/gcp_run_goal.sh [world] [goal_x] [goal_y] [launch args...]
 #   e.g. bash cloud/gcp_run_goal.sh easy.sdf 8 0 fault:=T17_depth_freeze fault_onset:=3
 # OUT=<folder> chooses where the results go.
+# RTF=<0..1> slows simulated time on a machine that cannot keep up. Otherwise
+# images arrive late in simulated time and the staleness checks (correctly) stop
+# the vehicle. Keep it well below the speed the machine reaches on its own.
 set -o pipefail
 WORLD=${1:-easy.sdf}; GX=${2:-8}; GY=${3:-0}
 shift $(( $# < 3 ? $# : 3 ))
@@ -12,7 +15,7 @@ source install/setup.bash
 OUT=${OUT:-$HOME/drishti_results/$(date +%Y%m%d_%H%M%S)_${WORLD%.sdf}}
 mkdir -p "$OUT"
 git rev-parse HEAD > "$OUT/commit.txt"
-echo "$WORLD $GX $GY $*" > "$OUT/command.txt"
+echo "$WORLD $GX $GY $* RTF=${RTF:-1}" > "$OUT/command.txt"
 
 # Interrupt a process group started here, then force it. Never waits forever:
 # a hung shutdown would keep a paid machine running.
@@ -26,6 +29,17 @@ setsid ros2 launch drishti_bringup bringup.launch.py sim:=gazebo headless:=true 
     detector:=false world:="$WORLD" "$@" > "$OUT/stack.log" 2>&1 &
 STACK=$!
 trap 'stop_group $STACK 15' EXIT
+
+if [ -n "$RTF" ]; then
+    for _ in $(seq 30); do
+        timeout 10 gz service -s "/world/${WORLD%.sdf}/set_physics" \
+            --reqtype gz.msgs.Physics --reptype gz.msgs.Boolean --timeout 3000 \
+            --req "max_step_size: 0.001, real_time_factor: $RTF" 2>&1 \
+            | tee "$OUT/rtf.txt" | grep -q "data: true" && RTF_SET=1 && break
+        sleep 1
+    done
+    [ -n "$RTF_SET" ] || { echo "could not slow the simulator"; exit 2; }
+fi
 
 setsid ros2 bag record --use-sim-time -o "$OUT/bag" --topics \
     /ground_truth/pose /odom /cmd_vel /cmd_vel_nav /safety/state \
