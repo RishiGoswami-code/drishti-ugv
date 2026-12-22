@@ -22,32 +22,44 @@ on:
 
 jobs:
   verify:
+    name: verify (${{ matrix.case }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 60
+    # The two drives are independent, so each gets its own machine.
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [goal, freeze]
     steps:
       - uses: actions/checkout@v4
 
       - name: Install ROS 2 Jazzy + Gazebo Harmonic bridge + Nav2 + RTAB-Map
+        timeout-minutes: 25
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends curl gnupg2 lsb-release
-          sudo curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
-              -o /usr/share/keyrings/ros-archive-keyring.gpg
+          # A stalled mirror once hung this step for 26 minutes. Everything that
+          # uses the network is cut off and retried; unpacking never is.
+          retry() { for n in 1 2 3; do timeout -k 10 "$@" && return 0; echo "attempt $n failed: $*"; sleep 5; done; return 1; }
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' \
+              | sudo tee /etc/apt/apt.conf.d/80-timeouts
+          retry 60 curl -fsSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key -o /tmp/ros.key
+          sudo install -m 644 /tmp/ros.key /usr/share/keyrings/ros-archive-keyring.gpg
           echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros2/ubuntu $(. /etc/os-release && echo $UBUNTU_CODENAME) main" \
               | sudo tee /etc/apt/sources.list.d/ros2.list
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
-              ros-jazzy-desktop ros-jazzy-navigation2 ros-jazzy-nav2-bringup \
-              ros-jazzy-rtabmap-ros ros-jazzy-grid-map ros-jazzy-vision-msgs \
-              ros-jazzy-cv-bridge ros-jazzy-ros-gz ros-jazzy-ros-gz-bridge \
-              ros-jazzy-ros-gz-sim ros-jazzy-rosbag2-storage-mcap \
-              libegl1 libgl1-mesa-dri python3-colcon-common-extensions \
-              python3-rosdep python3-vcstool
+          retry 120 sudo apt-get update -qq
+          packages="ros-jazzy-desktop ros-jazzy-navigation2 ros-jazzy-nav2-bringup
+              ros-jazzy-rtabmap-ros ros-jazzy-grid-map ros-jazzy-vision-msgs
+              ros-jazzy-cv-bridge ros-jazzy-ros-gz ros-jazzy-ros-gz-bridge
+              ros-jazzy-ros-gz-sim ros-jazzy-rosbag2-storage-mcap
+              libegl1 libgl1-mesa-dri python3-colcon-common-extensions
+              python3-rosdep python3-vcstool"
+          retry 360 sudo apt-get install -y -qq --no-install-recommends --download-only $packages
+          sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 \
+              apt-get install -y -qq --no-install-recommends $packages
           sudo rosdep init 2>/dev/null || true
-          rosdep update
+          retry 90 rosdep update
 
       - name: Build (first-ever colcon build of this workspace)
-        id: build
+        timeout-minutes: 15
         working-directory: drishti-ugv/ugv_ws
         run: |
           source /opt/ros/jazzy/setup.bash
@@ -100,6 +112,7 @@ jobs:
       # ground truth says the vehicle arrived. No detector: there is no GPU.
       # ---------------------------------------------------------------------
       - name: One goal in Gazebo, nothing stubbed
+        if: matrix.case == 'goal'
         run: |
           RTF=0.12 OUT=/tmp/goal bash drishti-ugv/cloud/gcp_run_goal.sh easy.sdf 8 0 || {
             tail -n 150 /tmp/goal/stack.log; exit 1; }
@@ -108,7 +121,7 @@ jobs:
       # The case the project exists for. It must be reported as what it is, and
       # must not end against a rock.
       - name: Frozen depth halts the vehicle
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: matrix.case == 'freeze'
         run: |
           RTF=0.12 OUT=/tmp/freeze bash drishti-ugv/cloud/gcp_run_goal.sh easy.sdf 8 0 \
               fault:=T17_depth_freeze fault_onset:=2 || true
@@ -124,7 +137,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: drishti-free-tier-run-${{ github.run_number }}
+          name: drishti-free-tier-run-${{ github.run_number }}-${{ matrix.case }}
           path: |
             /tmp/*.log
             /tmp/goal
