@@ -14,7 +14,7 @@ Update it whenever a phase moves, a decision is made, or a suite is run.
 |---|---|
 | **Phase** | Phases 0–7 written and statically checked; **partly exercised in CI** (see *Verified in CI*) |
 | **Last updated** | 8 October 2026 |
-| **Next action** | Get Nav2 lifecycle bring-up through (open `collision_monitor` configuration issue), then SLAM and the mission suite |
+| **Next action** | Drive to one goal in Gazebo with SLAM and perception running, then the mission suite |
 
 > **Simulator: Isaac Sim, from 8 October 2026 (D21).** The 6 September decision
 > (D15, Gazebo Harmonic) was reversed on the project owner's instruction. The
@@ -104,10 +104,20 @@ from the pass/fail mark alone:
   Gazebo starts headless once `sim.launch.py` actually applies its `headless`
   argument (it previously declared the argument and never used it).
 
-Still open: Nav2's lifecycle bring-up is aborted by `collision_monitor`, which
-nav2_bringup includes unconditionally. The parameter loader rejects empty lists
-for its array parameters, so `nav2.yaml` needs real, non-empty, inert
-definitions that do not make the node a second publisher on `/cmd_vel`.
+- Nav2 comes up in Gazebo (run 51160626916, commit 8f14187): controller,
+  smoother, planner, behaviour and BT navigator servers all reach `active`. The
+  launch file starts these five itself, without `collision_monitor`. The
+  `map -> odom` transform and perception health were stand-ins, and no goal was
+  sent. The step was marked failed because the supervisor from the previous
+  step was still running and was counted as a second `/cmd_vel` publisher.
+
+Checked offline only, not yet compiled or run in ROS:
+
+- the camera frame, SLAM, costmap and terrain-layer changes made after 8f14187
+- the supervisor's escape rule and `DEPTH_FROZEN`; their C++ tests are written
+  but have not been executed
+- the browser lab page still shows the previous stop rules, because its
+  reference decisions have to be regenerated from the compiled C++
 
 A CI mark only means the job did not time out: several steps deliberately do not
 fail the job, so the log content is what counts.

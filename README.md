@@ -136,8 +136,10 @@ What has been verified, and how:
 | Gazebo + bridge | headless start, bridges created from the config |
 | Isaac Sim backend | written against the 6.1 API and checked offline for consistency with the topic contract; **never run** |
 
-What has **not** been done: Nav2 lifecycle bring-up is currently aborted by an
-unconfigured `collision_monitor` node; the Isaac Sim backend has never been run, since no machine in hand meets its
+Nav2's five servers also reach `active` in Gazebo, with stand-ins for SLAM and
+perception.
+
+What has **not** been done: no navigation goal has been driven; the Isaac Sim backend has never been run, since no machine in hand meets its
 hardware minimum; no SLAM run, drift measurement, GPU terrain
 run, detector run or mission suite has been executed; there is no hardware. The
 running log of what is open lives in [`STATUS.md`](drishti-ugv/STATUS.md).

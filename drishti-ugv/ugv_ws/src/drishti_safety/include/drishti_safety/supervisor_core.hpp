@@ -50,6 +50,7 @@ enum class Reason : std::uint8_t
   PATH_INVALID = 6,
   COMMAND_INVALID = 7,
   CAMERA_FROZEN = 8,
+  DEPTH_FROZEN = 9,
 };
 
 const char * to_string(Action a) noexcept;
@@ -63,6 +64,7 @@ struct Params
   double t_camera_stale{0.30};    ///< s, max age of an RGB frame
   double t_depth_stale{0.30};     ///< s, max age of a depth frame
   double d_emergency{0.80};       ///< m, lethal obstacle distance
+  double d_turn{0.30};            ///< m, closer than this, not even turning
   double c_critical{0.40};        ///< 0..1 confidence floor for full speed
   double v_max{1.20};             ///< m/s normal ceiling
   double v_slow{0.35};            ///< m/s reduced ceiling
@@ -104,6 +106,7 @@ struct Inputs
   /// publish it would otherwise be undriveable. Silence is already covered by
   /// the health message going stale.
   double rgb_static_for{0.0};
+  double depth_static_for{0.0};          ///< s, the same for depth
 
   bool pose_valid{false};                ///< localisation produced a pose at all
   double pose_covariance_max{kInf};      ///< largest diagonal term
@@ -129,6 +132,7 @@ struct Decision
   double rgb_age{kInf};       ///< s, as computed this tick
   double depth_age{kInf};     ///< s, as computed this tick
   double rgb_static_for{0.0}; ///< s, as reported this tick
+  double depth_static_for{0.0}; ///< s, as reported this tick
 };
 
 class SupervisorCore
@@ -145,12 +149,19 @@ public:
   ///   1. localisation lost         -> STOP
   ///   2. depth stale               -> STOP
   ///   3. camera stale              -> STOP
-  ///   4. camera frozen             -> STOP
-  ///   5. obstacle within d_emergency -> STOP
-  ///   6. no valid path             -> STOP
-  ///   7. command not finite        -> STOP
+  ///   4. camera or depth frozen    -> STOP
+  ///   5. no valid path             -> STOP
+  ///   6. command not finite        -> STOP
+  ///   7. obstacle within d_emergency -> no forward motion, see below
   ///   8. confidence < c_critical   -> SLOW
   ///   9. otherwise                 -> PASS
+  ///
+  /// Step 7 removes the forward part of the command and keeps the rest, at
+  /// v_slow at most. The distance is measured straight ahead, so turning away
+  /// or backing off increases it; refusing those as well left the vehicle
+  /// parked in front of the obstacle for good. Inside d_turn the hull corners
+  /// could touch while turning, so only backing off is left. When nothing
+  /// remains of the command the action is STOP, otherwise SLOW.
   ///
   /// This DIVERGES from the SPEC.md section 9.1 pseudocode, which places the
   /// low-confidence SLOW branch ahead of the path-validity check under a
@@ -162,7 +173,7 @@ public:
   ///
   /// Ordering is load-bearing in one other place: a NaN nearest_obstacle is
   /// read as "nothing found in range", not as a fault. That is only safe
-  /// because depth staleness (2) is already ruled out by the time step 5 runs.
+  /// because depth staleness (2) is already ruled out by the time step 7 runs.
   Decision evaluate(const Inputs & in) const;
 
   const Params & params() const noexcept {return params_;}

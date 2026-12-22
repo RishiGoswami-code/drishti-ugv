@@ -33,6 +33,7 @@ const char * to_string(Reason r) noexcept
     case Reason::PATH_INVALID: return "no valid path";
     case Reason::COMMAND_INVALID: return "planner command invalid";
     case Reason::CAMERA_FROZEN: return "camera frozen; frames unchanging";
+    case Reason::DEPTH_FROZEN: return "depth frozen; frames unchanging";
   }
   return "unknown";
 }
@@ -52,6 +53,9 @@ bool Params::valid(std::string * why) const
   }
   if (!(std::isfinite(d_emergency) && d_emergency > 0.0)) {
     return fail("d_emergency must be finite and > 0");
+  }
+  if (!(std::isfinite(d_turn) && d_turn > 0.0 && d_turn < d_emergency)) {
+    return fail("d_turn must be finite, > 0 and below d_emergency");
   }
   if (!(std::isfinite(c_critical) && c_critical >= 0.0 && c_critical <= 1.0)) {
     return fail("c_critical must be within [0, 1]");
@@ -109,6 +113,7 @@ Decision SupervisorCore::evaluate(const Inputs & in) const
   d.rgb_age = stamp_age(in.now, in.last_rgb_stamp, params_.watchdog_period);
   d.depth_age = stamp_age(in.now, in.last_depth_stamp, params_.watchdog_period);
   d.rgb_static_for = std::isfinite(in.rgb_static_for) ? in.rgb_static_for : 0.0;
+  d.depth_static_for = std::isfinite(in.depth_static_for) ? in.depth_static_for : 0.0;
 
   // --- 1. localisation ----------------------------------------------------
   if (!in.pose_valid ||
@@ -142,29 +147,40 @@ Decision SupervisorCore::evaluate(const Inputs & in) const
     d.reason = Reason::CAMERA_FROZEN;
     return d;
   }
-
-  // --- 5. emergency geometry ----------------------------------------------
-  // A non-finite distance means "nothing found in range", not "sensor broken":
-  // a broken sensor was already caught by step 2.
-  if (std::isfinite(in.nearest_obstacle) && in.nearest_obstacle < params_.d_emergency) {
-    d.reason = Reason::OBSTACLE_EMERGENCY;
+  // Obstacle distance comes from depth, so a frozen depth stream hides
+  // whatever has come closer since.
+  if (d.depth_static_for >= params_.t_frame_static) {
+    d.reason = Reason::DEPTH_FROZEN;
     return d;
   }
 
-  // --- 6. planner has somewhere to go -------------------------------------
+  // --- 5. planner has somewhere to go -------------------------------------
   if (!in.path_valid) {
     d.reason = Reason::PATH_INVALID;
     return d;
   }
 
-  // --- 7. the command itself ----------------------------------------------
+  // --- 6. the command itself ----------------------------------------------
   // Checked before any forwarding path: clamping NaN yields NaN.
   if (!std::isfinite(in.cmd_linear_x) || !std::isfinite(in.cmd_angular_z)) {
     d.reason = Reason::COMMAND_INVALID;
     return d;
   }
 
-  // --- 8. confidence: the only non-stop branch ----------------------------
+  // --- 7. emergency geometry ----------------------------------------------
+  // A non-finite distance means "nothing found in range", not "sensor broken":
+  // a broken sensor was already caught by step 2.
+  if (std::isfinite(in.nearest_obstacle) && in.nearest_obstacle < params_.d_emergency) {
+    d.reason = Reason::OBSTACLE_EMERGENCY;
+    d.linear_x = std::fmax(std::fmin(in.cmd_linear_x, 0.0), -params_.v_slow);
+    d.angular_z = in.nearest_obstacle < params_.d_turn ? 0.0 : in.cmd_angular_z;
+    d.stop = d.linear_x == 0.0 && d.angular_z == 0.0;
+    d.action = d.stop ? Action::STOP : Action::SLOW;
+    d.v_limit = d.stop ? 0.0 : params_.v_slow;
+    return d;
+  }
+
+  // --- 8. confidence ------------------------------------------------------
   const bool slow =
     !std::isfinite(in.perception_confidence) ||
     in.perception_confidence < params_.c_critical;

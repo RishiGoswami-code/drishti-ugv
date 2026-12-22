@@ -124,6 +124,7 @@ private:
     p.t_camera_stale = declare_parameter<double>("t_camera_stale", p.t_camera_stale);
     p.t_depth_stale = declare_parameter<double>("t_depth_stale", p.t_depth_stale);
     p.d_emergency = declare_parameter<double>("d_emergency", p.d_emergency);
+    p.d_turn = declare_parameter<double>("d_turn", p.d_turn);
     p.c_critical = declare_parameter<double>("c_critical", p.c_critical);
     p.v_max = declare_parameter<double>("v_max", p.v_max);
     p.v_slow = declare_parameter<double>("v_slow", p.v_slow);
@@ -151,10 +152,10 @@ private:
     const auto & p = core_.params();
     RCLCPP_INFO(
       get_logger(),
-      "thresholds: t_camera_stale=%.3f t_depth_stale=%.3f d_emergency=%.3f "
+      "thresholds: t_camera_stale=%.3f t_depth_stale=%.3f d_emergency=%.3f d_turn=%.3f "
       "c_critical=%.3f v_max=%.3f v_slow=%.3f cov_max=%.3f watchdog=%.3f "
       "t_frame_static=%.3f t_plan_stale=%.3f t_cmd_stale=%.3f t_pose_stale=%.3f",
-      p.t_camera_stale, p.t_depth_stale, p.d_emergency, p.c_critical,
+      p.t_camera_stale, p.t_depth_stale, p.d_emergency, p.d_turn, p.c_critical,
       p.v_max, p.v_slow, p.cov_max, p.watchdog_period,
       p.t_frame_static, t_plan_stale_, t_cmd_stale_, t_pose_stale_);
   }
@@ -181,6 +182,7 @@ private:
       in.last_depth_stamp = rclcpp::Time(last_health_.last_depth_stamp).seconds();
       in.perception_confidence = last_health_.mean_confidence;
       in.rgb_static_for = last_health_.rgb_static_for;
+      in.depth_static_for = last_health_.depth_static_for;
     }  // otherwise both stay at kNever -> stale -> STOP
 
     in.pose_valid = (t - pose_rx_) <= t_pose_stale_;
@@ -223,6 +225,7 @@ private:
     s.rgb_age = static_cast<float>(d.rgb_age);
     s.depth_age = static_cast<float>(d.depth_age);
     s.rgb_static_for = static_cast<float>(d.rgb_static_for);
+    s.depth_static_for = static_cast<float>(d.depth_static_for);
     s.pose_covariance_max = static_cast<float>(in.pose_covariance_max);
     s.nearest_obstacle = static_cast<float>(in.nearest_obstacle);
     s.perception_confidence = static_cast<float>(in.perception_confidence);

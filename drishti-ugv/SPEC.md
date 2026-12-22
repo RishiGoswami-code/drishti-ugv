@@ -297,6 +297,10 @@ weight set and the mission-suite result it produced (EVALUATION.md §5).
 
 > Unknown terrain is expensive, never free.
 
+The weighted sum alone let a cell that was seen but could not be trusted cost
+0.15, against 0.85 for one never seen. The sum is therefore blended towards
+`unknown_cost` as uncertainty rises, reaching it when nothing can be trusted.
+
 A cell with no observation, low visibility or low perception confidence gets a
 high `uncertainty` cost. The planner is then free to route around ignorance
 instead of driving into it. This single rule prevents a large class of
@@ -365,9 +369,9 @@ if localization_lost:                    STOP
 elif depth_stale:                        STOP
 elif camera_stale:                       STOP
 elif frames_static > t_frame_static:     STOP
-elif obstacle_distance < d_emergency:    STOP
 elif path_is_invalid:                    STOP
 elif command_not_finite:                 STOP
+elif obstacle_distance < d_emergency:    NO FORWARD MOTION
 elif perception_confidence < c_critical: SLOW_DOWN
 else:                                    PASS THROUGH Nav2 COMMAND
 ```
@@ -398,8 +402,8 @@ reason code on `/safety/state`.
 | No camera frames within `t_camera_stale` | STOP | perception cannot be trusted |
 | Depth timestamp older than `t_depth_stale` | STOP | obstacle distance may be invalid |
 | Localisation lost or covariance above threshold | STOP | pose-dependent navigation is unsafe |
-| Lethal obstacle inside `d_emergency` | STOP | avoid collision |
-| RGB content unchanged for `t_frame_static` | STOP | the camera is frozen; see below |
+| Lethal obstacle inside `d_emergency` | No forward motion; turning allowed beyond `d_turn`, backing off always | avoid collision without trapping the vehicle in front of it |
+| RGB or depth content unchanged for `t_frame_static` of driving | STOP | the sensor is frozen; see below |
 | Perception confidence below `c_critical` | SLOW | reduce risk while gathering information |
 | No valid path | STOP / RECOVER | do not drive blindly |
 | Planner command invalid (NaN, out of range) | STOP | protect the motor interface |
@@ -413,11 +417,12 @@ All thresholds live in one params file and are logged at startup with the run.
 | `t_camera_stale` | max age of an RGB frame |
 | `t_depth_stale` | max age of a depth frame |
 | `d_emergency` | emergency obstacle distance |
+| `d_turn` | obstacle distance below which turning is refused too |
 | `c_critical` | perception confidence floor for full speed |
 | `v_max`, `v_slow` | normal and reduced speed limits |
 | `cov_max` | pose covariance ceiling before "lost" |
 | `watchdog_period` | supervisor tick; bounds stop latency |
-| `t_frame_static` | max seconds of unchanging RGB content before STOP |
+| `t_frame_static` | max seconds of unchanging RGB or depth content, while driving, before STOP |
 | `t_pose_stale` | max age of a localisation pose |
 | `t_plan_stale` | max age of a `/plan` before it is unusable |
 | `t_cmd_stale` | max age of a Nav2 command before STOP |

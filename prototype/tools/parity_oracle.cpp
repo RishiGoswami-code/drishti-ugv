@@ -71,7 +71,7 @@ int main()
   const ds::SupervisorCore supervisor(sp);
 
   std::printf("# supervisor\n");
-  std::printf("now,last_rgb,last_depth,rgb_static,pose_valid,cov,"
+  std::printf("now,last_rgb,last_depth,rgb_static,depth_static,pose_valid,cov,"
               "obstacle,confidence,path_valid,cmd_lin,cmd_ang,"
               "action,reason,v_limit,lin,ang,stop\n");
 
@@ -84,6 +84,7 @@ int main()
     in.last_depth_stamp = (rng.next() % 10 == 0)
       ? ds::kNever : in.now - rng.uniform(-0.05, 1.2);
     in.rgb_static_for = spice(rng, 0.0, 4.0);
+    in.depth_static_for = spice(rng, 0.0, 4.0);
     in.pose_valid = (rng.next() % 5) != 0;
     in.pose_covariance_max = spice(rng, 0.0, 1.0);
     in.nearest_obstacle = spice(rng, 0.0, 4.0);
@@ -94,9 +95,10 @@ int main()
 
     const ds::Decision d = supervisor.evaluate(in);
     std::printf(
-      "%.17g,%.17g,%.17g,%.17g,%d,%.17g,%.17g,%.17g,%d,%.17g,%.17g,"
+      "%.17g,%.17g,%.17g,%.17g,%.17g,%d,%.17g,%.17g,%.17g,%d,%.17g,%.17g,"
       "%d,%d,%.17g,%.17g,%.17g,%d\n",
       in.now, in.last_rgb_stamp, in.last_depth_stamp, in.rgb_static_for,
+      in.depth_static_for,
       in.pose_valid ? 1 : 0, in.pose_covariance_max, in.nearest_obstacle,
       in.perception_confidence, in.path_valid ? 1 : 0,
       in.cmd_linear_x, in.cmd_angular_z,

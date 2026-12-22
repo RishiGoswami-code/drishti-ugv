@@ -94,12 +94,9 @@ python3 ugv_ws/tools/phase1_stub_perception_health.py &
 ros2 launch drishti_bringup bringup.launch.py sim:=gazebo world:=easy.sdf headless:=true
 ```
 
-Known open issue: Nav2's lifecycle manager aborts because `collision_monitor`
-(included unconditionally by nav2_bringup) has no usable configuration in
-`nav2.yaml`. Empty lists are rejected by its parameter loader, so the fix is a
-non-empty, inert definition. Do **not** copy Nav2's shipped example verbatim: it
-sets `cmd_vel_out_topic: "cmd_vel"`, which would make the node a second publisher
-on `/cmd_vel` and void the invariant in 4.1.
+`nav2.launch.py` starts the Nav2 servers itself and leaves out
+`collision_monitor`, whose shipped example publishes on `/cmd_vel` and would void
+the invariant in 4.1.
 
 ### 4.4 Not yet exercised
 

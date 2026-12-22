@@ -42,6 +42,7 @@ class Reason(IntEnum):
     PATH_INVALID = 6
     COMMAND_INVALID = 7
     CAMERA_FROZEN = 8
+    DEPTH_FROZEN = 9
 
 
 REASON_TEXT = {
@@ -54,6 +55,7 @@ REASON_TEXT = {
     Reason.PATH_INVALID: "no valid path",
     Reason.COMMAND_INVALID: "planner command invalid",
     Reason.CAMERA_FROZEN: "camera frozen; frames unchanging",
+    Reason.DEPTH_FROZEN: "depth frozen; frames unchanging",
 }
 
 
@@ -62,6 +64,7 @@ class Params:
     t_camera_stale: float = 0.30
     t_depth_stale: float = 0.30
     d_emergency: float = 0.80
+    d_turn: float = 0.30
     c_critical: float = 0.40
     v_max: float = 1.20
     v_slow: float = 0.35
@@ -76,6 +79,8 @@ class Params:
             v = getattr(self, name)
             if not (math.isfinite(v) and v > 0.0):
                 return False, "%s must be finite and > 0" % name
+        if not (math.isfinite(self.d_turn) and 0.0 < self.d_turn < self.d_emergency):
+            return False, "d_turn must be finite, > 0 and below d_emergency"
         if not (math.isfinite(self.c_critical) and 0.0 <= self.c_critical <= 1.0):
             return False, "c_critical must be within [0, 1]"
         if self.v_slow > self.v_max:
@@ -91,6 +96,7 @@ class Inputs:
     last_rgb_stamp: float = NEVER
     last_depth_stamp: float = NEVER
     rgb_static_for: float = 0.0
+    depth_static_for: float = 0.0
     pose_valid: bool = False
     pose_covariance_max: float = INF
     nearest_obstacle: float = NAN
@@ -111,6 +117,7 @@ class Decision:
     rgb_age: float = INF
     depth_age: float = INF
     rgb_static_for: float = 0.0
+    depth_static_for: float = 0.0
 
 
 def stamp_age(now: float, stamp: float, future_tolerance: float) -> float:
@@ -142,6 +149,8 @@ class SupervisorCore:
         d.depth_age = stamp_age(inp.now, inp.last_depth_stamp, p.watchdog_period)
         d.rgb_static_for = (inp.rgb_static_for
                             if math.isfinite(inp.rgb_static_for) else 0.0)
+        d.depth_static_for = (inp.depth_static_for
+                              if math.isfinite(inp.depth_static_for) else 0.0)
 
         # 1. localisation
         if (not inp.pose_valid or
@@ -160,27 +169,35 @@ class SupervisorCore:
             d.reason = Reason.CAMERA_STALE
             return d
 
-        # 4. frozen camera
+        # 4. frozen camera, frozen depth
         if math.isfinite(inp.rgb_static_for) and inp.rgb_static_for >= p.t_frame_static:
             d.reason = Reason.CAMERA_FROZEN
             return d
-
-        # 5. emergency geometry
-        if math.isfinite(inp.nearest_obstacle) and inp.nearest_obstacle < p.d_emergency:
-            d.reason = Reason.OBSTACLE_EMERGENCY
+        if d.depth_static_for >= p.t_frame_static:
+            d.reason = Reason.DEPTH_FROZEN
             return d
 
-        # 6. planner has somewhere to go
+        # 5. planner has somewhere to go
         if not inp.path_valid:
             d.reason = Reason.PATH_INVALID
             return d
 
-        # 7. the command itself
+        # 6. the command itself
         if not math.isfinite(inp.cmd_linear_x) or not math.isfinite(inp.cmd_angular_z):
             d.reason = Reason.COMMAND_INVALID
             return d
 
-        # 8. confidence: the only non-stop branch
+        # 7. emergency geometry: no advance, but never trap the vehicle
+        if math.isfinite(inp.nearest_obstacle) and inp.nearest_obstacle < p.d_emergency:
+            d.reason = Reason.OBSTACLE_EMERGENCY
+            d.linear_x = max(min(inp.cmd_linear_x, 0.0), -p.v_slow)
+            d.angular_z = 0.0 if inp.nearest_obstacle < p.d_turn else inp.cmd_angular_z
+            d.stop = d.linear_x == 0.0 and d.angular_z == 0.0
+            d.action = Action.STOP if d.stop else Action.SLOW
+            d.v_limit = 0.0 if d.stop else p.v_slow
+            return d
+
+        # 8. confidence
         slow = (not math.isfinite(inp.perception_confidence) or
                 inp.perception_confidence < p.c_critical)
         limit = p.v_slow if slow else p.v_max

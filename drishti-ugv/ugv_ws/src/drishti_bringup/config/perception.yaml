@@ -45,6 +45,14 @@ perception:
     t_camera_stale: 0.30
     t_depth_stale: 0.30
 
+    # --- frozen sensors ---------------------------------------------------
+    # An unchanging picture only counts while the wheels say we are driving.
+    # Setting both to false restores the original behaviour, the experiment's
+    # baseline: colour only, and it stops a parked vehicle with clean cameras.
+    freeze_requires_motion: true
+    detect_frozen_depth: true
+    moving_speed: 0.05          # m/s or rad/s
+
     # --- nearest obstacle --------------------------------------------------
     # Measured from depth geometry first, so an object the detector cannot name
     # still stops the vehicle. A corridor ahead, on the flat-ground assumption:

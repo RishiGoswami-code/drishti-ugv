@@ -140,7 +140,8 @@ public:
   ///      short-circuits everything else
   ///   2. an unobserved cell, or one whose inputs are not finite, costs
   ///      `unknown_cost` -- never free, never lethal (SPEC.md 6.2)
-  ///   3. otherwise the weighted normalised sum of SPEC.md 6.1
+  ///   3. otherwise the weighted normalised sum of SPEC.md 6.1, raised towards
+  ///      `unknown_cost` in proportion to the uncertainty term
   ///
   /// Non-finite inputs are treated as absence of observation, not as zero.
   /// A NaN slope must never make a cell look flat.

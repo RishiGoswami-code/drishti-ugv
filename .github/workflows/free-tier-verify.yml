@@ -71,12 +71,15 @@ jobs:
         run: |
           source /opt/ros/jazzy/setup.bash
           source install/setup.bash
-          (ros2 launch drishti_bringup safety.launch.py > /tmp/safety_standalone.log 2>&1 &)
+          # Must be gone before the next step, which counts /cmd_vel publishers.
+          timeout -s INT -k 5 30 ros2 launch drishti_bringup safety.launch.py > /tmp/safety_standalone.log 2>&1 &
+          launch=$!
           sleep 5
           echo "---- /safety/state, first few ticks ----"
           timeout 8 ros2 topic echo /safety/state --once 2>&1 | tee /tmp/safety_state_standalone.log
           echo "---- /cmd_vel publisher count (must be exactly 1: safety_supervisor) ----"
           timeout 5 ros2 topic info /cmd_vel --verbose 2>&1 | tee /tmp/cmd_vel_info.txt
+          wait $launch || true
 
       # ---------------------------------------------------------------------
       # Phase 1: every Nav2 server reaches "active", and the supervisor is

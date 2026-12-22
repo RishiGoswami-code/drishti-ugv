@@ -189,19 +189,29 @@ int main()
     CLOSE(r.cost, l.unknown_cost, 1e-12);
   }
 
-  begin("zero visibility or zero confidence costs the uncertainty share");
+  begin("an untrusted observation costs as much as no observation");
   {
     // Fully observed, perfectly flat, but nothing can be trusted about it.
-    // Cost must be exactly the uncertainty weight's share of the total.
     Cell c = ideal(); c.visibility = 0.0;
     CellCost r = core.evaluate(c);
     CHECK(!r.unknown);                 // it WAS observed
     CLOSE(r.uncertainty_term, 1.0, 1e-12);
-    CLOSE(r.cost, w.uncertainty / w.sum(), 1e-12);
+    CLOSE(r.cost, l.unknown_cost, 1e-12);
 
     c = ideal(); c.confidence = 0.0;
     r = core.evaluate(c);
-    CLOSE(r.cost, w.uncertainty / w.sum(), 1e-12);
+    CLOSE(r.cost, l.unknown_cost, 1e-12);
+  }
+
+  begin("cost never falls as confidence falls");
+  {
+    double previous = -1.0;
+    for (int i = 100; i >= 0; --i) {
+      Cell c = ideal(); c.slope = 0.2; c.confidence = 0.01 * i;
+      const double cost = core.evaluate(c).cost;
+      CHECK(cost >= previous && cost <= 1.0);
+      previous = cost;
+    }
   }
 
   begin("the worse of visibility and confidence governs");

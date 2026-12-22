@@ -63,6 +63,11 @@ re-runs them on load. The header says `logic verified against C++ · 520/520`,
 or it says the count that disagreed. It cannot quietly demonstrate something
 other than the shipping system.
 
+The page and its baked decisions predate the supervisor's escape rule, the
+frozen-depth check and the uncertainty blend. Until the fixture is regenerated
+with a C++ compiler, the page shows the earlier rules; the Python demo has the
+current ones.
+
 That check is worth one warning. The fixture prints its *inputs* at `%.9g` and
 round-trips them through that decimal form before C++ evaluates them, so
 JavaScript parses bit-identical doubles — but its *outputs* must print at

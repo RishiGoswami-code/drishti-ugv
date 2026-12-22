@@ -34,6 +34,7 @@ uint8 REASON_COMMAND_INVALID = 7
 # changing. Distinct from CAMERA_STALE, which is silence: a frozen camera
 # looks perfectly alive, which is what makes it dangerous (D18).
 uint8 REASON_CAMERA_FROZEN = 8
+uint8 REASON_DEPTH_FROZEN = 9
 
 uint8 reason
 string detail                    # human-readable, for logs and the operator view
@@ -50,6 +51,7 @@ float32 commanded_angular_z      # rad/s actually published
 float32 rgb_age                  # s since last RGB frame
 float32 rgb_static_for           # s the RGB content has been unchanged
 float32 depth_age                # s since last depth frame
+float32 depth_static_for         # s the depth content has been unchanged
 float32 pose_covariance_max      # largest diagonal term considered
 float32 nearest_obstacle         # m; NaN when unknown
 float32 perception_confidence    # 0..1

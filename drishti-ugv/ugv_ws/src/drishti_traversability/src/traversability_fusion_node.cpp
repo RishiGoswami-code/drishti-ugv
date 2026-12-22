@@ -178,14 +178,15 @@ private:
       const double semantic_lethal = at(in, layer_semantic_lethal_, idx);
       cell.semantic_lethal = std::isfinite(semantic_lethal) && semantic_lethal > 0.5;
 
-      // Absent visibility or confidence means we do not know how well the cell
-      // was seen. That is not the same as "seen perfectly": default to zero so
-      // the uncertainty term prices it, rather than to one which would assert
-      // a confidence nothing measured.
+      // A missing value in a layer we do have means the cell was not seen
+      // well: zero. A layer nobody publishes says nothing about any cell, so
+      // the other one governs alone; with neither, nothing can be trusted.
       const double visibility = at(in, layer_visibility_, idx);
-      cell.visibility = std::isfinite(visibility) ? visibility : 0.0;
       const double confidence = at(in, layer_confidence_, idx);
-      cell.confidence = std::isfinite(confidence) ? confidence : 0.0;
+      cell.visibility = std::isfinite(visibility) ? visibility :
+        (!in.exists(layer_visibility_) && in.exists(layer_confidence_) ? 1.0 : 0.0);
+      cell.confidence = std::isfinite(confidence) ? confidence :
+        (!in.exists(layer_confidence_) && in.exists(layer_visibility_) ? 1.0 : 0.0);
 
       const CellCost c = core_.evaluate(cell);
 

@@ -137,6 +137,35 @@ def test_every_fault_halts_the_vehicle():
               "%s left a non-zero command on the wire" % kind)
 
 
+def test_the_supervisor_never_traps_the_vehicle():
+    case("an emergency blocks advance, not escape")
+    from drishti_proto.supervisor import Action, Inputs, Params, SupervisorCore
+    p = Params()
+    CHECK(p.valid()[0], "defaults invalid")
+    core = SupervisorCore(p)
+
+    def decide(**kw):
+        base = dict(now=100.0, last_rgb_stamp=99.99, last_depth_stamp=99.99,
+                    pose_valid=True, pose_covariance_max=0.05,
+                    nearest_obstacle=0.5, perception_confidence=0.9,
+                    path_valid=True, cmd_linear_x=0.5, cmd_angular_z=0.2)
+        base.update(kw)
+        return core.evaluate(Inputs(**base))
+
+    d = decide(cmd_angular_z=0.0)
+    CHECK(d.stop and d.action == Action.STOP, "straight ahead must stop")
+    d = decide()
+    CHECK(d.linear_x == 0.0 and d.angular_z == 0.2, "turning away refused")
+    d = decide(cmd_linear_x=-1.0, nearest_obstacle=0.1)
+    CHECK(d.linear_x == -p.v_slow and d.angular_z == 0.0, "backing off refused")
+    for i in range(80):
+        CHECK(decide(nearest_obstacle=0.01 * i).linear_x <= 0.0,
+              "advanced at %.2f m" % (0.01 * i))
+    CHECK(decide(path_valid=False).reason == Reason.PATH_INVALID, "path wins")
+    CHECK(decide(nearest_obstacle=5.0, depth_static_for=2.0).reason
+          == Reason.DEPTH_FROZEN, "frozen depth missed")
+
+
 def test_unobserved_space_starts_expensive():
     case("SPEC 6.2: unobserved space starts expensive, not free")
     sim = Simulation(WORLDS["easy"](0))

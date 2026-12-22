@@ -129,7 +129,10 @@ class TraversabilityCore:
                     w.semantic * out.semantic_term +
                     w.uncertainty * out.uncertainty_term)
         total = w.sum()
-        out.cost = min(max(weighted / total, 0.0), 1.0) if total > 0.0 else 1.0
+        measured = min(max(weighted / total, 0.0), 1.0) if total > 0.0 else 1.0
+        # SPEC 6.2: untrusted ground is as unknown as unseen ground.
+        out.cost = measured + out.uncertainty_term * max(
+            l.unknown_cost - measured, 0.0)
         return out
 
     @staticmethod

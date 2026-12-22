@@ -31,6 +31,7 @@ from cv_bridge import CvBridge
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 
+from nav_msgs.msg import Odometry
 from sensor_msgs.msg import CameraInfo, Image
 from std_msgs.msg import Float32
 from vision_msgs.msg import (BoundingBox2D, Detection2D, Detection2DArray,
@@ -68,6 +69,9 @@ class PerceptionNode(Node):
         self.declare_parameter("obstacle_min_height", 0.15)
         self.declare_parameter("obstacle_max_height", 1.0)
         self.declare_parameter("min_valid_depth", 0.05)
+        self.declare_parameter("freeze_requires_motion", True)
+        self.declare_parameter("detect_frozen_depth", True)
+        self.declare_parameter("moving_speed", 0.05)
 
         self.detector = Detector(
             weights=self.get_parameter("weights").value,
@@ -78,7 +82,10 @@ class PerceptionNode(Node):
         self.bridge = CvBridge()
         self.lock = threading.Lock()
         self.frame_change = H.FrameChangeTracker()
+        self.depth_change = H.FrameChangeTracker()
         self.rgb_static_for = 0.0
+        self.depth_static_for = 0.0
+        self.odom = None                              # (stamp, is moving)
 
         self.last_rgb_stamp: Optional[float] = None
         self.last_depth_stamp: Optional[float] = None
@@ -99,6 +106,7 @@ class PerceptionNode(Node):
         # Depth is registered to the left camera, so it shares its calibration.
         self.create_subscription(
             CameraInfo, "/camera/camera_info", self.on_info, qos)
+        self.create_subscription(Odometry, "/odom", self.on_odom, qos)
 
         self.pub_detections = self.create_publisher(
             Detection2DArray, "/perception/detections", reliable)
@@ -146,7 +154,8 @@ class PerceptionNode(Node):
         # Freeze detection runs BEFORE the model, and regardless of whether it
         # loaded. A frozen camera is a sensor fault, not a perception fault,
         # and it must still be caught when inference is unavailable (D19).
-        static_for = self.frame_change.update(self.frame_signature(frame), stamp)
+        static_for = self.frame_change.update(
+            self.frame_signature(frame), stamp, self.moving(stamp))
 
         if not self.detector.loaded:
             with self.lock:
@@ -172,6 +181,25 @@ class PerceptionNode(Node):
         if ok:
             self.publish_detections(msg.header, detections)
 
+    def on_odom(self, msg: Odometry) -> None:
+        limit = float(self.get_parameter("moving_speed").value)
+        twist = msg.twist.twist
+        self.odom = (
+            rclpy.time.Time.from_msg(msg.header.stamp).nanoseconds * 1e-9,
+            max(abs(twist.linear.x), abs(twist.angular.z)) > limit)
+
+    def moving(self, stamp: float) -> bool:
+        """Whether an unchanging picture is suspicious right now.
+
+        Without recent odometry nobody can say the vehicle is parked, so it
+        counts as moving and a freeze is still caught.
+        """
+        if not self.get_parameter("freeze_requires_motion").value:
+            return True
+        if self.odom is None or abs(stamp - self.odom[0]) > 0.5:
+            return True
+        return self.odom[1]
+
     def on_info(self, msg: CameraInfo) -> None:
         self.intrinsics = (msg.k[0], msg.k[4], msg.k[2], msg.k[5])
 
@@ -182,6 +210,9 @@ class PerceptionNode(Node):
         except Exception as exc:                      # noqa: BLE001
             self.get_logger().warn("could not convert depth frame: %s" % exc)
             return
+
+        static_for = self.depth_change.update(
+            self.frame_signature(depth), stamp, self.moving(stamp))
 
         depth = np.asarray(depth, dtype=float)
         # 16UC1 depth is millimetres; 32FC1 is metres. Guessing wrong scales
@@ -199,6 +230,8 @@ class PerceptionNode(Node):
 
         with self.lock:
             self.last_depth_stamp = stamp
+            if self.get_parameter("detect_frozen_depth").value:
+                self.depth_static_for = static_for
         self.publish_obstacle(depth)
 
     def frame_signature(self, frame: np.ndarray):
@@ -275,6 +308,7 @@ class PerceptionNode(Node):
                 pipeline_ok=self.pipeline_ok,
                 detection_confidences=tuple(d.confidence for d in self.detections),
                 rgb_static_for=self.rgb_static_for,
+                depth_static_for=self.depth_static_for,
                 latency_ms=self.latency_ms)
 
         report = H.compute(
@@ -304,6 +338,7 @@ class PerceptionNode(Node):
             0.0 if report.latency_ms != report.latency_ms else report.latency_ms)
         msg.detection_count = int(report.detection_count)
         msg.rgb_static_for = float(report.rgb_static_for)
+        msg.depth_static_for = float(report.depth_static_for)
         self.pub_health.publish(msg)
 
 

@@ -110,19 +110,20 @@ def compare(csv_text):
             inp = S.Inputs(
                 now=f(parts[0]), last_rgb_stamp=f(parts[1]),
                 last_depth_stamp=f(parts[2]), rgb_static_for=f(parts[3]),
-                pose_valid=parts[4] == "1", pose_covariance_max=f(parts[5]),
-                nearest_obstacle=f(parts[6]), perception_confidence=f(parts[7]),
-                path_valid=parts[8] == "1", cmd_linear_x=f(parts[9]),
-                cmd_angular_z=f(parts[10]))
-            want = (int(parts[11]), int(parts[12]), f(parts[13]),
-                    f(parts[14]), f(parts[15]), parts[16] == "1")
+                depth_static_for=f(parts[4]),
+                pose_valid=parts[5] == "1", pose_covariance_max=f(parts[6]),
+                nearest_obstacle=f(parts[7]), perception_confidence=f(parts[8]),
+                path_valid=parts[9] == "1", cmd_linear_x=f(parts[10]),
+                cmd_angular_z=f(parts[11]))
+            want = (int(parts[12]), int(parts[13]), f(parts[14]),
+                    f(parts[15]), f(parts[16]), parts[17] == "1")
             got = core_s.evaluate(inp)
             mine = (int(got.action), int(got.reason), got.v_limit,
                     got.linear_x, got.angular_z, got.stop)
             compared += 1
             if not all(same(a, b) for a, b in zip(mine, want)):
                 fail("supervisor: inputs=%s\n          C++=%s\n          py =%s"
-                     % (parts[:11], want, mine))
+                     % (parts[:12], want, mine))
 
         elif section == "traversability":
             cell = T.Cell(

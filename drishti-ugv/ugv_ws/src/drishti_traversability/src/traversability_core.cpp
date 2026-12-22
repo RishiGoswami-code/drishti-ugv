@@ -155,7 +155,12 @@ CellCost TraversabilityCore::evaluate(const Cell & cell) const
     weights_.uncertainty * out.uncertainty_term;
 
   const double total = weights_.sum();
-  out.cost = (total > 0.0) ? std::clamp(weighted / total, 0.0, 1.0) : 1.0;
+  const double measured = (total > 0.0) ? std::clamp(weighted / total, 0.0, 1.0) : 1.0;
+  // SPEC.md 6.2: a cell that was seen but cannot be trusted is as unknown as
+  // one never seen. The weighted share alone capped that at 15 % of the range,
+  // so the planner preferred untrusted ground to a slightly rough known route.
+  out.cost = measured +
+    out.uncertainty_term * std::max(limits_.unknown_cost - measured, 0.0);
   return out;
 }
 

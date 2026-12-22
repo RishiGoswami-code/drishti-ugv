@@ -534,6 +534,27 @@ def test_geometry_sees_what_no_detector_named():
     CHECK(math.isnan(nearest(speckle)), "one bad pixel must not stop it")
 
 
+def test_parked_time_is_not_evidence_of_a_freeze():
+    case("a repeated picture counts only while driving, and is not forgotten")
+    t = H.FrameChangeTracker()
+    for i in range(100):                                   # 10 s parked
+        parked = t.update("same", 0.1 * i, moving=False)
+    CLOSE(parked, 0.0, 1e-9)
+    for i in range(100, 121):                              # then 2.1 s driving
+        driving = t.update("same", 0.1 * i, moving=True)
+    CLOSE(driving, 2.1, 1e-6)
+    for i in range(121, 200):                              # stopped by it
+        held = t.update("same", 0.1 * i, moving=False)
+    CLOSE(held, 2.1, 1e-6)                                 # must not clear itself
+    CLOSE(t.update("new", 20.0, moving=False), 0.0, 1e-9)  # recovers
+
+
+def test_health_carries_the_depth_freeze():
+    case("depth freeze reaches the health report")
+    CLOSE(H.compute(base_stats(depth_static_for=3.0)).depth_static_for, 3.0)
+    CLOSE(H.compute(base_stats(depth_static_for=float("nan"))).depth_static_for, 0.0)
+
+
 def test_empty_depth_is_not_clear():
     case("an empty depth image has no valid pixels")
     CHECK(valid_fraction(np.zeros((480, 640))) == 0.0)

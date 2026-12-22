@@ -34,5 +34,6 @@ for pair in drishti_safety:supervisor_core drishti_traversability:traversability
     g++ -std=c++17 -I"$pkg/include" "$pkg/src/$core.cpp" "$pkg/test/test_$core.cpp" -o "/tmp/test_$core"
     "/tmp/test_$core"
 done
+python3 ../../prototype/tools/check_parity.py
 command -v nvidia-smi > /dev/null && nvidia-smi --query-gpu=name,driver_version --format=csv
 echo "SETUP OK"

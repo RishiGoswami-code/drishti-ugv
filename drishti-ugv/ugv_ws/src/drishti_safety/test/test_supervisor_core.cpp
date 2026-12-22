@@ -254,7 +254,55 @@ int main()
   begin("obstacle inside the emergency distance");
   {
     Inputs in = healthy(); in.nearest_obstacle = p.d_emergency - 0.01;
-    CHECK_DECISION(sup.evaluate(in), Action::STOP, Reason::OBSTACLE_EMERGENCY);
+    in.cmd_angular_z = 0.0;
+    const Decision d = sup.evaluate(in);
+    CHECK_DECISION(d, Action::STOP, Reason::OBSTACLE_EMERGENCY);
+    CHECK(d.stop && d.linear_x == 0.0 && d.angular_z == 0.0);
+  }
+
+  begin("an emergency still lets the vehicle turn away or back off");
+  {
+    Inputs in = healthy(); in.nearest_obstacle = p.d_emergency - 0.01;
+    Decision d = sup.evaluate(in);              // forward and turning
+    CHECK_DECISION(d, Action::SLOW, Reason::OBSTACLE_EMERGENCY);
+    CHECK(d.linear_x == 0.0);
+    CHECK(d.angular_z == in.cmd_angular_z);
+
+    in.cmd_linear_x = -1.0;
+    d = sup.evaluate(in);
+    CHECK(d.linear_x == -p.v_slow);
+
+    in.nearest_obstacle = p.d_turn - 0.01;      // too close to swing round
+    d = sup.evaluate(in);
+    CHECK(d.linear_x == -p.v_slow);
+    CHECK(d.angular_z == 0.0);
+  }
+
+  begin("no obstacle distance ever lets a forward command through");
+  {
+    for (int i = 0; i < 80; ++i) {
+      Inputs in = healthy();
+      in.nearest_obstacle = 0.01 * i;
+      CHECK(sup.evaluate(in).linear_x <= 0.0);
+      in.path_valid = false;                    // hard stops still win
+      CHECK_DECISION(sup.evaluate(in), Action::STOP, Reason::PATH_INVALID);
+    }
+  }
+
+  begin("d_turn must sit below d_emergency");
+  {
+    Params bad = p; bad.d_turn = bad.d_emergency;
+    CHECK(!bad.valid(nullptr));
+  }
+
+  begin("frozen depth stops the vehicle");
+  {
+    Inputs in = healthy(); in.depth_static_for = p.t_frame_static;
+    CHECK_DECISION(sup.evaluate(in), Action::STOP, Reason::DEPTH_FROZEN);
+    in.depth_static_for = p.t_frame_static - 0.01;
+    CHECK_DECISION(sup.evaluate(in), Action::PASS, Reason::NONE);
+    in.depth_static_for = kNaN;
+    CHECK_DECISION(sup.evaluate(in), Action::PASS, Reason::NONE);
   }
 
   begin("obstacle exactly at the emergency distance does not stop");

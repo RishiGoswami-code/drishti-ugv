@@ -28,7 +28,12 @@ safety_supervisor:
     t_depth_stale: 0.30         # s, max age of a depth frame
 
     # --- emergency geometry ----------------------------------------------
-    d_emergency: 0.80           # m, lethal obstacle distance -> immediate stop
+    # Inside d_emergency forward motion is removed. Turning away stays allowed
+    # down to d_turn, and backing off always, or the vehicle is stuck there.
+    # d_turn: the hull corners swing 0.43 m from centre, the camera sits 0.28 m
+    # ahead of it, so 0.15 m is contact; the rest is margin.
+    d_emergency: 0.80           # m, lethal obstacle distance -> no advance
+    d_turn: 0.30                # m, closer than this only backing off
 
     # --- perception trust -------------------------------------------------
     c_critical: 0.40            # 0..1 confidence floor for full speed

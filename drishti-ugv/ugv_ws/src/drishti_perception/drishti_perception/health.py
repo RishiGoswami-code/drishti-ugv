@@ -70,9 +70,16 @@ class FrameChangeTracker:
         self._signature = None
         self._since: Optional[float] = None
         self._last_t: Optional[float] = None
+        self._parked = 0.0
 
-    def update(self, signature, t: float) -> float:
-        """Record a frame, and return how long content has been unchanged."""
+    def update(self, signature, t: float, moving: bool = True) -> float:
+        """Record a frame, and return how long content has been unchanged.
+
+        Time spent with `moving` False is not counted: a parked vehicle seeing
+        the same picture is no evidence of a fault. It is not forgotten either,
+        so a freeze that stopped the vehicle keeps it stopped until the content
+        changes, rather than clearing itself the moment the wheels are still.
+        """
         if not math.isfinite(t):
             return self.static_for(self._last_t if self._last_t else 0.0)
 
@@ -85,18 +92,22 @@ class FrameChangeTracker:
         if self._signature is None or signature != self._signature:
             self._signature = signature
             self._since = t
+            self._parked = 0.0
+        elif not moving and self._last_t is not None:
+            self._parked += max(t - self._last_t, 0.0)
         self._last_t = t
         return self.static_for(t)
 
     def static_for(self, now: float) -> float:
         if self._since is None or not math.isfinite(now):
             return 0.0
-        return max(now - self._since, 0.0)
+        return max(now - self._since - self._parked, 0.0)
 
     def reset(self) -> None:
         self._signature = None
         self._since = None
         self._last_t = None
+        self._parked = 0.0
 
 
 @dataclass
@@ -121,6 +132,7 @@ class FrameStats:
     #: Defaults to 0 so a pipeline that does not compute it cannot stop the
     #: vehicle by omission.
     rgb_static_for: float = 0.0
+    depth_static_for: float = 0.0
 
 
 @dataclass
@@ -135,6 +147,7 @@ class Health:
     latency_ms: float
     detection_count: int
     rgb_static_for: float = 0.0
+    depth_static_for: float = 0.0
     #: Why the confidence took the value it did. Logged, not published: it is
     #: for the person reading a bag six weeks later.
     confidence_basis: str = ""
@@ -225,5 +238,7 @@ def compute(stats: FrameStats,
         detection_count=len(_clean(stats.detection_confidences)),
         rgb_static_for=(stats.rgb_static_for
                         if math.isfinite(stats.rgb_static_for) else 0.0),
+        depth_static_for=(stats.depth_static_for
+                          if math.isfinite(stats.depth_static_for) else 0.0),
         confidence_basis=basis,
     )
