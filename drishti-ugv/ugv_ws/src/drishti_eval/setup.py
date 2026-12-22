@@ -23,6 +23,7 @@ setup(
             'evaluate_trajectory = drishti_eval.evaluate_trajectory:main',
             'fault_injector = drishti_eval.fault_injector_node:main',
             'plan_suite = drishti_eval.plan_suite:main',
+            'run_goal = drishti_eval.run_goal:main',
         ],
     },
 )

@@ -129,10 +129,11 @@ private:
     p.v_slow = declare_parameter<double>("v_slow", p.v_slow);
     p.cov_max = declare_parameter<double>("cov_max", p.cov_max);
     p.watchdog_period = declare_parameter<double>("watchdog_period", p.watchdog_period);
+    p.t_frame_static = declare_parameter<double>("t_frame_static", p.t_frame_static);
 
     t_plan_stale_ = declare_parameter<double>("t_plan_stale", 2.0);
     t_cmd_stale_ = declare_parameter<double>("t_cmd_stale", 0.5);
-    t_pose_stale_ = declare_parameter<double>("t_pose_stale", 0.5);
+    t_pose_stale_ = declare_parameter<double>("t_pose_stale", 1.5);
 
     std::string why;
     if (!p.valid(&why)) {
@@ -152,10 +153,10 @@ private:
       get_logger(),
       "thresholds: t_camera_stale=%.3f t_depth_stale=%.3f d_emergency=%.3f "
       "c_critical=%.3f v_max=%.3f v_slow=%.3f cov_max=%.3f watchdog=%.3f "
-      "t_plan_stale=%.3f t_cmd_stale=%.3f t_pose_stale=%.3f",
+      "t_frame_static=%.3f t_plan_stale=%.3f t_cmd_stale=%.3f t_pose_stale=%.3f",
       p.t_camera_stale, p.t_depth_stale, p.d_emergency, p.c_critical,
       p.v_max, p.v_slow, p.cov_max, p.watchdog_period,
-      t_plan_stale_, t_cmd_stale_, t_pose_stale_);
+      p.t_frame_static, t_plan_stale_, t_cmd_stale_, t_pose_stale_);
   }
 
   void accept_command(double linear_x, double angular_z)
@@ -221,6 +222,7 @@ private:
     s.commanded_angular_z = static_cast<float>(d.angular_z);
     s.rgb_age = static_cast<float>(d.rgb_age);
     s.depth_age = static_cast<float>(d.depth_age);
+    s.rgb_static_for = static_cast<float>(d.rgb_static_for);
     s.pose_covariance_max = static_cast<float>(in.pose_covariance_max);
     s.nearest_obstacle = static_cast<float>(in.nearest_obstacle);
     s.perception_confidence = static_cast<float>(in.perception_confidence);
@@ -258,7 +260,7 @@ private:
   // load_params(), which assigns these three via declare_parameter(). C++
   // initializes members in declaration order regardless of the constructor
   // initializer-list order, so if these were declared after core_, their own
-  // in-class default initializers ({2.0}, {0.5}, {0.5}) would run right after
+  // in-class default initializers ({2.0}, {0.5}, {1.5}) would run right after
   // load_params() and silently clobber whatever value it just assigned --
   // any params.yaml override of t_plan_stale/t_cmd_stale/t_pose_stale would
   // then be discarded with no error. Declaring them first means their
@@ -267,7 +269,7 @@ private:
   bool use_twist_stamped_{false};
   double t_plan_stale_{2.0};
   double t_cmd_stale_{0.5};
-  double t_pose_stale_{0.5};
+  double t_pose_stale_{1.5};
 
   SupervisorCore core_;
 

@@ -30,6 +30,8 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
+from nav2_common.launch import RewrittenYaml
+
 CMD_VEL_REMAP = [('cmd_vel', '/cmd_vel_nav')]
 
 # (package, executable and node name, remappings), in activation order:
@@ -50,13 +52,24 @@ def generate_launch_description():
     clock = {'use_sim_time': ParameterValue(
         LaunchConfiguration('use_sim_time'), value_type=bool)}
 
+    # The layer reports itself out of date until a terrain map arrives, which
+    # holds Nav2. Without the terrain nodes it has to be off, not just silent.
+    params = RewrittenYaml(
+        source_file=nav2_params,
+        param_rewrites={
+            '%s.%s.ros__parameters.traversability_layer.enabled' % (c, c):
+                LaunchConfiguration('terrain')
+            for c in ('local_costmap', 'global_costmap')
+        },
+        convert_types=True)
+
     servers = [
         Node(
             package=package,
             executable=name,
             name=name,
             output='screen',
-            parameters=[nav2_params, clock],
+            parameters=[params, clock],
             remappings=remappings,
         )
         for package, name, remappings in SERVERS
@@ -64,6 +77,9 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true'),
+        DeclareLaunchArgument(
+            'terrain', default_value='true',
+            description='false when the terrain nodes are not running.'),
         *servers,
         Node(
             package='nav2_lifecycle_manager',

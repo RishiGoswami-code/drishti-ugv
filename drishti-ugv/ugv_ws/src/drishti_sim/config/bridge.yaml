@@ -59,13 +59,9 @@
   gz_type_name: "gz.msgs.CameraInfo"
   direction: GZ_TO_ROS
 
-# Phase 3 consumes this for elevation mapping. Bridged now so the frame and
-# timestamp can be checked early, when it is cheap to fix.
-- ros_topic_name: "/camera/points"
-  gz_topic_name: "/camera/depth/points"
-  ros_type_name: "sensor_msgs/msg/PointCloud2"
-  gz_type_name: "gz.msgs.PointCloudPacked"
-  direction: GZ_TO_ROS
+# /camera/points is NOT bridged. Gazebo's cloud is x-forward but labelled with
+# the optical frame. drishti_perception's depth_cloud derives it from the depth
+# image instead, so a depth fault reaches the costmap too.
 
 # --------------------------------------------------------------------- imu
 - ros_topic_name: "/imu/data"

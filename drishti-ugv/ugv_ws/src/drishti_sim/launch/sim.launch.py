@@ -39,7 +39,7 @@ def generate_launch_description():
     # conditioning -s on the flag.
     gz_args = [
         '-r ',
-        PythonExpression(["'-s ' if '", headless, "' == 'true' else ''"]),
+        PythonExpression(["'-s --headless-rendering ' if '", headless, "' == 'true' else ''"]),
         PathJoinSubstitution([pkg_sim, 'worlds', world]),
     ]
 

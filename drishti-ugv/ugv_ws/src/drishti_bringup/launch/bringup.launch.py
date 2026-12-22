@@ -21,11 +21,9 @@
 # (SPEC.md 4.3, 9.4.1). tools/check_wiring.py enforces this statically;
 # `ros2 topic info /cmd_vel --verbose` must confirm it at run time.
 #
-# Not included yet: RTAB-Map (Phase 2), elevation mapping and the
-# traversability layer (Phase 3), perception (Phase 4). Until Phase 4 exists
-# nothing publishes /perception/health, so the supervisor will hold the
-# vehicle in STOP. That is correct, not a bug -- run with
-# supervisor:=false to drive during Phase 1 bring-up.
+# SLAM and perception start by default: without them the supervisor correctly
+# holds the vehicle in STOP. The terrain nodes are off by default because they
+# need CUDA and an elevation_mapping_cupy install; pass terrain:=true for them.
 #
 # !! UNVERIFIED !! Never executed -- no machine on the project has ROS 2.
 
@@ -63,6 +61,25 @@ def generate_launch_description():
             'nav2', default_value='true',
             description='Start Nav2. false to teleoperate.'),
 
+        DeclareLaunchArgument('slam', default_value='true'),
+        DeclareLaunchArgument('perception', default_value='true'),
+        DeclareLaunchArgument('terrain', default_value='false'),
+        # Gazebo backend only.
+        DeclareLaunchArgument('x', default_value='0.0'),
+        DeclareLaunchArgument('y', default_value='0.0'),
+        DeclareLaunchArgument('z', default_value='0.15'),
+        DeclareLaunchArgument('yaw', default_value='0.0'),
+
+        *[
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    os.path.join(pkg_bringup, 'launch', name + '.launch.py')),
+                launch_arguments={'use_sim_time': 'true'}.items(),
+                condition=IfCondition(LaunchConfiguration(name)),
+            )
+            for name in ('slam', 'perception', 'terrain')
+        ],
+
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(pkg_sim_isaac, 'launch', 'isaac_sim.launch.py')),
@@ -80,6 +97,10 @@ def generate_launch_description():
             launch_arguments={
                 'world': LaunchConfiguration('world'),
                 'headless': LaunchConfiguration('headless'),
+                'x': LaunchConfiguration('x'),
+                'y': LaunchConfiguration('y'),
+                'z': LaunchConfiguration('z'),
+                'yaw': LaunchConfiguration('yaw'),
             }.items(),
             condition=IfCondition(PythonExpression(
                 ["'", LaunchConfiguration('sim'), "' == 'gazebo'"])),
@@ -94,7 +115,10 @@ def generate_launch_description():
                     # No map server: there is no prior map. RTAB-Map provides
                     # map -> odom from Phase 2 onward. Until something does,
                     # planner_server cannot activate.
-                    launch_arguments={'use_sim_time': 'true'}.items(),
+                    launch_arguments={
+                        'use_sim_time': 'true',
+                        'terrain': LaunchConfiguration('terrain'),
+                    }.items(),
                 ),
             ],
         ),

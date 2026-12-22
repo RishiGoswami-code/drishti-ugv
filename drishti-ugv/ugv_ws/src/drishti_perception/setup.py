@@ -20,6 +20,7 @@ setup(
     entry_points={
         'console_scripts': [
             'perception = drishti_perception.perception_node:main',
+            'depth_cloud = drishti_perception.depth_cloud_node:main',
         ],
     },
 )

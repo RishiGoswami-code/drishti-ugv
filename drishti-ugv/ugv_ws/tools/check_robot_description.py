@@ -195,6 +195,13 @@ for gz in robot.findall("gazebo"):
             fail("sensor %s: gz_frame_id %r is not a link" % (sensor.get("name"), fid))
         elif fid:
             ok("sensor %-14s -> %s" % (sensor.get("name"), fid))
+        # A Gazebo camera looks along its own +X, so posing one in an optical
+        # frame points it out of the side of the vehicle.
+        pose = sensor.find("pose")
+        rel = pose.get("relative_to") if pose is not None else None
+        if fid and fid.endswith("_optical") and rel != "camera_link":
+            fail("sensor %s is posed relative to %r; use camera_link"
+                 % (sensor.get("name"), rel))
 
 print()
 if failures:

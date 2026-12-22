@@ -17,6 +17,8 @@ find_package(nav2_costmap_2d REQUIRED)
 find_package(grid_map_core REQUIRED)
 find_package(grid_map_ros REQUIRED)
 find_package(grid_map_msgs REQUIRED)
+find_package(tf2 REQUIRED)
+find_package(tf2_ros REQUIRED)
 
 # ---------------------------------------------------------------------------
 # Cost function: no ROS dependency, on purpose. SPEC.md 6.1 lives here and is
@@ -41,7 +43,8 @@ ament_target_dependencies(traversability_fusion
 add_library(drishti_traversability_layer SHARED src/traversability_layer.cpp)
 target_link_libraries(drishti_traversability_layer traversability_core)
 ament_target_dependencies(drishti_traversability_layer
-  rclcpp pluginlib nav2_costmap_2d grid_map_core grid_map_ros grid_map_msgs)
+  rclcpp pluginlib nav2_costmap_2d grid_map_core grid_map_ros grid_map_msgs
+  tf2 tf2_ros)
 
 pluginlib_export_plugin_description_file(nav2_costmap_2d plugins.xml)
 

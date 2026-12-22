@@ -31,7 +31,7 @@ from cv_bridge import CvBridge
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 
-from sensor_msgs.msg import Image
+from sensor_msgs.msg import CameraInfo, Image
 from std_msgs.msg import Float32
 from vision_msgs.msg import (BoundingBox2D, Detection2D, Detection2DArray,
                              ObjectHypothesisWithPose)
@@ -40,6 +40,7 @@ from drishti_msgs.msg import PerceptionHealth
 
 from . import health as H
 from .detector import Detector, unmapped_labels
+from .geometry import closer, nearest_in_path, unproject, valid_fraction
 from .obstacle import Detection, nearest_obstacle
 from .taxonomy import name_of
 
@@ -62,6 +63,11 @@ class PerceptionNode(Node):
         self.declare_parameter("t_depth_stale", 0.30)
         self.declare_parameter("frame_id", "camera_left_optical")
         self.declare_parameter("frame_signature_stride", 16)
+        self.declare_parameter("camera_height", 0.33)
+        self.declare_parameter("path_half_width", 0.30)
+        self.declare_parameter("obstacle_min_height", 0.15)
+        self.declare_parameter("obstacle_max_height", 1.0)
+        self.declare_parameter("min_valid_depth", 0.05)
 
         self.detector = Detector(
             weights=self.get_parameter("weights").value,
@@ -76,7 +82,7 @@ class PerceptionNode(Node):
 
         self.last_rgb_stamp: Optional[float] = None
         self.last_depth_stamp: Optional[float] = None
-        self.depth: Optional[np.ndarray] = None
+        self.intrinsics = None
         self.detections: List[Detection] = []
         self.pipeline_ok = False
         self.latency_ms = float("nan")
@@ -90,6 +96,9 @@ class PerceptionNode(Node):
         self.create_subscription(Image, "/camera/rgb/image_raw", self.on_rgb, qos)
         self.create_subscription(
             Image, "/camera/depth/image_rect_raw", self.on_depth, qos)
+        # Depth is registered to the left camera, so it shares its calibration.
+        self.create_subscription(
+            CameraInfo, "/camera/camera_info", self.on_info, qos)
 
         self.pub_detections = self.create_publisher(
             Detection2DArray, "/perception/detections", reliable)
@@ -162,7 +171,9 @@ class PerceptionNode(Node):
 
         if ok:
             self.publish_detections(msg.header, detections)
-            self.publish_obstacle()
+
+    def on_info(self, msg: CameraInfo) -> None:
+        self.intrinsics = (msg.k[0], msg.k[4], msg.k[2], msg.k[5])
 
     def on_depth(self, msg: Image) -> None:
         stamp = rclpy.time.Time.from_msg(msg.header.stamp).nanoseconds * 1e-9
@@ -178,9 +189,17 @@ class PerceptionNode(Node):
         if msg.encoding in ("16UC1", "mono16"):
             depth = depth / 1000.0
 
+        # Without calibration, or with an all but empty image, no distance can
+        # be measured. Leaving the stamp alone lets depth go stale, which stops
+        # the vehicle; publishing NaN would read as "nothing in the way".
+        if (self.intrinsics is None
+                or valid_fraction(depth)
+                < float(self.get_parameter("min_valid_depth").value)):
+            return
+
         with self.lock:
             self.last_depth_stamp = stamp
-            self.depth = depth
+        self.publish_obstacle(depth)
 
     def frame_signature(self, frame: np.ndarray):
         """A cheap, deterministic fingerprint of the frame's content.
@@ -224,23 +243,27 @@ class PerceptionNode(Node):
             out.detections.append(d)
         self.pub_detections.publish(out)
 
-    def publish_obstacle(self) -> None:
-        with self.lock:
-            depth = self.depth
-            detections = list(self.detections)
-            percentile = float(self.get_parameter("obstacle_percentile").value)
-            min_conf = float(self.get_parameter("obstacle_min_confidence").value)
+    def publish_obstacle(self, depth: np.ndarray) -> None:
+        """The nearer of what the geometry shows and what the detector names."""
+        def value(name):
+            return float(self.get_parameter(name).value)
 
-        if depth is None:
-            # No depth yet. NaN means "not measured"; the supervisor stops on
-            # stale depth independently, so this cannot be read as "clear".
-            distance = float("nan")
-        else:
-            distance = nearest_obstacle(
-                depth, detections, min_confidence=min_conf, percentile=percentile)
+        with self.lock:
+            detections = list(self.detections)
+
+        geometric = nearest_in_path(
+            unproject(depth, *self.intrinsics),
+            camera_height=value("camera_height"),
+            half_width=value("path_half_width"),
+            min_height=value("obstacle_min_height"),
+            max_height=value("obstacle_max_height"))
+        detected = nearest_obstacle(
+            depth, detections,
+            min_confidence=value("obstacle_min_confidence"),
+            percentile=value("obstacle_percentile"))
 
         msg = Float32()
-        msg.data = float(distance)
+        msg.data = float(closer(geometric, detected))
         self.pub_obstacle.publish(msg)
 
     def publish_health(self) -> None:

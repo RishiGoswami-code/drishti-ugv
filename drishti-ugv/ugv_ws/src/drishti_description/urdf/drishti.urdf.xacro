@@ -179,10 +179,14 @@
     the SPEC.md 4.1 ROS names; see drishti_sim/config/bridge.yaml. The
     gz_frame_id must match the optical frame, not the mounting frame, or every
     projected point lands rotated by 90 degrees.
+
+    The <pose> is the opposite: a Gazebo camera looks along its own +X, so it is
+    posed in the body-convention camera_link. Posed in the optical frame it
+    would look out of the right-hand side of the vehicle.
   -->
   <gazebo reference="camera_link">
     <sensor name="camera_left" type="camera">
-      <pose relative_to="camera_left_optical">0 0 0 0 0 0</pose>
+      <pose relative_to="camera_link">0 ${stereo_baseline/2} 0 0 0 0</pose>
       <topic>camera/left</topic>
       <gz_frame_id>camera_left_optical</gz_frame_id>
       <update_rate>30</update_rate>
@@ -196,7 +200,7 @@
     </sensor>
 
     <sensor name="camera_right" type="camera">
-      <pose relative_to="camera_right_optical">0 0 0 0 0 0</pose>
+      <pose relative_to="camera_link">0 ${-stereo_baseline/2} 0 0 0 0</pose>
       <topic>camera/right</topic>
       <gz_frame_id>camera_right_optical</gz_frame_id>
       <update_rate>30</update_rate>
@@ -215,7 +219,7 @@
       Phase 3 will revisit whether to use this or a real stereo disparity.
     -->
     <sensor name="camera_depth" type="depth_camera">
-      <pose relative_to="camera_left_optical">0 0 0 0 0 0</pose>
+      <pose relative_to="camera_link">0 ${stereo_baseline/2} 0 0 0 0</pose>
       <topic>camera/depth</topic>
       <gz_frame_id>camera_left_optical</gz_frame_id>
       <update_rate>30</update_rate>

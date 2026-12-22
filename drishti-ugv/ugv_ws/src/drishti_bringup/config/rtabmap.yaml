@@ -74,7 +74,7 @@ rtabmap:
 
     # Loop closure. TASK.md Phase 2 requires demonstrating closure on a
     # revisited route; these are the knobs that decide whether it fires.
-    Rtabmap/DetectionRate: "1.0"           # Hz
+    Rtabmap/DetectionRate: "2.0"           # Hz; t_pose_stale depends on it
     Rtabmap/LoopThr: "0.11"
     Rtabmap/TimeThr: "0"                   # no time budget; correctness first
     RGBD/OptimizeFromGraphEnd: "false"
@@ -96,8 +96,6 @@ rtabmap:
     Grid/RangeMax: "10.0"
     Grid/MaxObstacleHeight: "1.5"
     Grid/MaxGroundHeight: "0.10"
-    # SPEC.md 6.2: unknown space is not free. Nav2's planner has
-    # allow_unknown false to match.
     Grid/PreVoxelFiltering: "true"
 
 # ---------------------------------------------------------------------------

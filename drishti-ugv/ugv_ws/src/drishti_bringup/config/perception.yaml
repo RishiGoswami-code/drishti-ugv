@@ -46,6 +46,17 @@ perception:
     t_depth_stale: 0.30
 
     # --- nearest obstacle --------------------------------------------------
+    # Measured from depth geometry first, so an object the detector cannot name
+    # still stops the vehicle. A corridor ahead, on the flat-ground assumption:
+    # 0.15 m also clears the medium world's ramps at the 0.80 m stop distance.
+    camera_height: 0.33         # m above ground; base 0.15 + camera_z 0.18
+    path_half_width: 0.30       # m; hull half-width 0.25 plus margin
+    obstacle_min_height: 0.15   # m above ground
+    obstacle_max_height: 1.0    # m above ground
+    # Less valid depth than this and the frame is treated as missing. The
+    # ground alone normally fills nearly half the image.
+    min_valid_depth: 0.05
+
     # A low percentile of the valid depths in a detection box, not the raw
     # minimum. Depth speckle would otherwise trigger an emergency stop every
     # frame, and the usual fix -- raising d_emergency -- disables the stop for

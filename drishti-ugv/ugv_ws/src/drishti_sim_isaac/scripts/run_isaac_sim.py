@@ -221,11 +221,10 @@ def camera_graph(graph_path, camera_path, sensor, helpers):
 HELPER = "isaacsim.ros2.bridge.ROS2CameraHelper"
 INFO = "isaacsim.ros2.bridge.ROS2CameraInfoHelper"
 
-# Depth, its point cloud and both camera_info topics are registered to the left camera.
+# Depth and both camera_info topics are registered to the left camera.
 camera_graph("/ROS2_Camera_Left", cam_left, left, [
     ("rgb", HELPER, {"topicName": topics["left_rgb"], "type": "rgb"}),
     ("depth", HELPER, {"topicName": topics["depth_image"], "type": "depth"}),
-    ("points", HELPER, {"topicName": topics["depth_points"], "type": "depth_pcl"}),
     ("info", INFO, {"topicName": topics["left_info"]}),
     ("depthInfo", INFO, {"topicName": topics["depth_info"]}),
 ])

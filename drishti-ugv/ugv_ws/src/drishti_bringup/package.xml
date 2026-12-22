@@ -21,8 +21,11 @@
   <exec_depend>drishti_sim_isaac</exec_depend>
   <exec_depend>drishti_description</exec_depend>
   <exec_depend>drishti_traversability</exec_depend>
+  <exec_depend>drishti_perception</exec_depend>
+  <exec_depend>rtabmap_slam</exec_depend>
   <exec_depend>nav2_behaviors</exec_depend>
   <exec_depend>nav2_bt_navigator</exec_depend>
+  <exec_depend>nav2_common</exec_depend>
   <exec_depend>nav2_controller</exec_depend>
   <exec_depend>nav2_lifecycle_manager</exec_depend>
   <exec_depend>nav2_mppi_controller</exec_depend>

@@ -1,0 +1,172 @@
+# Copyright 2026 The Vikings. Licensed under the Apache License, Version 2.0.
+"""Send one goal to a running stack and record what really happened.
+
+    ros2 launch drishti_bringup bringup.launch.py sim:=gazebo headless:=true &
+    ros2 run drishti_eval run_goal --goal 8 0 --out result.json
+
+The goal is given in world coordinates. The map starts at the spawn pose, so
+the spawn pose is read once from ground truth to express the goal in the map
+frame. After that, ground truth is only recorded, never fed back.
+
+Distance to goal is judged from ground truth, not from the robot's own
+estimate: Nav2 reporting success only means the robot believes it arrived.
+Contact is NOT measured here, so a result says nothing about collisions.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+import time
+from collections import Counter
+from typing import Tuple
+
+
+def world_to_map(goal: Tuple[float, float],
+                 spawn: Tuple[float, float, float]) -> Tuple[float, float]:
+    """World coordinates in the frame whose origin is the spawn pose."""
+    dx, dy = goal[0] - spawn[0], goal[1] - spawn[1]
+    c, s = math.cos(spawn[2]), math.sin(spawn[2])
+    return c * dx + s * dy, -s * dx + c * dy
+
+
+def yaw_of(q) -> float:
+    return math.atan2(2.0 * (q.w * q.z + q.x * q.y),
+                      1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--goal", nargs=2, type=float, default=(8.0, 0.0),
+                        metavar=("X", "Y"), help="world coordinates, m")
+    parser.add_argument("--tolerance", type=float, default=0.25)
+    parser.add_argument("--timeout", type=float, default=180.0,
+                        help="simulated seconds once the goal is accepted")
+    parser.add_argument("--wall-timeout", type=float, default=900.0,
+                        help="real seconds for the whole run")
+    parser.add_argument("--out", default="")
+    args = parser.parse_args(argv)
+
+    import rclpy
+    from action_msgs.msg import GoalStatus
+    from drishti_msgs.msg import SafetyState
+    from geometry_msgs.msg import PoseWithCovarianceStamped
+    from nav2_msgs.action import NavigateToPose
+    from nav_msgs.msg import Odometry
+    from rclpy.action import ActionClient
+    from rclpy.parameter import Parameter
+
+    rclpy.init()
+    node = rclpy.create_node("run_goal", parameter_overrides=[
+        Parameter("use_sim_time", value=True)])
+    truth, estimate, safety, track = [], [], [], []
+    ticks: Counter = Counter()
+
+    def on_truth(msg):
+        p = msg.pose.pose
+        truth[:] = [(p.position.x, p.position.y, yaw_of(p.orientation))]
+        track.append(truth[0][:2])
+
+    def on_estimate(msg):
+        p = msg.pose.pose
+        estimate[:] = [(p.position.x, p.position.y,
+                        max(msg.pose.covariance[i] for i in (0, 7, 35)))]
+
+    def on_safety(msg):
+        safety[:] = [msg.detail]
+        ticks[msg.detail] += 1
+
+    node.create_subscription(Odometry, "/ground_truth/pose", on_truth, 10)
+    node.create_subscription(PoseWithCovarianceStamped,
+                             "/rtabmap/localization_pose", on_estimate, 10)
+    node.create_subscription(SafetyState, "/safety/state", on_safety, 10)
+    client = ActionClient(node, NavigateToPose, "navigate_to_pose")
+
+    wall_end = time.monotonic() + args.wall_timeout
+    result = {"goal_world": list(args.goal), "status": "", "goal_reached": False,
+              "collisions": "not measured"}
+
+    def spin_until(condition) -> bool:
+        while time.monotonic() < wall_end:
+            if condition():
+                return True
+            rclpy.spin_once(node, timeout_sec=0.1)
+        return False
+
+    def finish(status: str) -> int:
+        result["status"] = status
+        result["last_safety_reason"] = safety[0] if safety else None
+        result["safety_ticks"] = dict(ticks)
+        text = json.dumps(result, indent=2)
+        print(text)
+        if args.out:
+            with open(args.out, "w", encoding="utf-8") as fh:
+                fh.write(text + "\n")
+        node.destroy_node()
+        rclpy.try_shutdown()
+        return 0 if result["goal_reached"] else 1
+
+    # The supervisor cannot be PASS yet: there is no path. Any other reason
+    # than that one means an input is still missing.
+    if not spin_until(lambda: truth and estimate and safety
+                      and client.server_is_ready()
+                      and safety[0] == "no valid path"):
+        result["have"] = {"truth": bool(truth), "slam_pose": bool(estimate),
+                          "slam_covariance": estimate[0][2] if estimate else None,
+                          "safety": bool(safety),
+                          "nav2": client.server_is_ready()}
+        return finish("not ready")
+
+    spawn = truth[0]
+    gx, gy = world_to_map(args.goal, spawn)
+    goal = NavigateToPose.Goal()
+    goal.pose.header.frame_id = "map"
+    goal.pose.pose.position.x = gx
+    goal.pose.pose.position.y = gy
+    heading = math.atan2(gy, gx)
+    goal.pose.pose.orientation.z = math.sin(heading / 2.0)
+    goal.pose.pose.orientation.w = math.cos(heading / 2.0)
+
+    # Nav2 answers "ready" slightly before it is active, so allow retries.
+    handle = None
+    while handle is None and time.monotonic() < wall_end:
+        future = client.send_goal_async(goal)
+        if spin_until(future.done) and future.result().accepted:
+            handle = future.result()
+        else:
+            resume = time.monotonic() + 2.0
+            spin_until(lambda: time.monotonic() > resume)
+    if handle is None:
+        return finish("goal rejected")
+
+    ticks.clear()
+    track.clear()
+    start = node.get_clock().now().nanoseconds * 1e-9
+    done = handle.get_result_async()
+
+    def elapsed():
+        return node.get_clock().now().nanoseconds * 1e-9 - start
+
+    spin_until(lambda: done.done() or elapsed() > args.timeout)
+    finished = done.done()
+    result["elapsed_sim_s"] = elapsed()
+    if not finished:
+        cancel = handle.cancel_goal_async()
+        limit = time.monotonic() + 5.0
+        spin_until(lambda: cancel.done() or time.monotonic() > limit)
+
+    x, y, _ = truth[0]
+    result["distance_to_goal_m"] = math.hypot(x - args.goal[0], y - args.goal[1])
+    result["travelled_m"] = sum(math.dist(a, b) for a, b in zip(track, track[1:]))
+    tx, ty = world_to_map((x, y), spawn)
+    result["slam_error_m"] = math.hypot(estimate[0][0] - tx, estimate[0][1] - ty)
+    result["goal_reached"] = result["distance_to_goal_m"] <= args.tolerance
+    if not finished:
+        return finish("timeout")
+    ok = done.result().status == GoalStatus.STATUS_SUCCEEDED
+    return finish("nav2 succeeded" if ok else "nav2 failed")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -151,7 +151,7 @@ public:
   /// Lethal saturates. Everything else lands in [0, 252], leaving 253
   /// (inscribed) and 255 (no information) to mean what Nav2 expects. An
   /// unknown cell is emitted as an expensive KNOWN cost, not as
-  /// NO_INFORMATION: the planner runs with allow_unknown false, so
+  /// NO_INFORMATION: the cost must not depend on allow_unknown, and
   /// NO_INFORMATION would make unobserved space impassable rather than
   /// merely costly.
   static std::uint8_t to_costmap(const CellCost & c) noexcept;

@@ -15,7 +15,8 @@ invisible until something drives into a wall. This checks it without ROS:
      /cmd_vel
   4. ground truth is read-only and never subscribed by the runtime graph
   5. /clock is bridged, or use_sim_time is a lie (SPEC.md 3.2 rule 4)
-  6. every SPEC.md 4.1 input topic is actually bridged
+  6. every SPEC.md 4.1 input topic is bridged, except the point cloud, which
+     must come from the depth image and not from the simulator
   7. no launch file remaps anything onto /cmd_vel, Nav2 starts only the nodes
      we list, and those that publish velocity are remapped to /cmd_vel_nav
   8. the SPEC.md 12 hardware contract still promises what the stack consumes,
@@ -157,11 +158,15 @@ else:
 
 print("\n6. SPEC 4.1 inputs are bridged")
 bridged = {e.get("ros_topic_name") for e in bridge}
-missing = SPEC_INPUTS - bridged
+# Bridging the cloud separately would let a depth fault miss the costmap.
+DERIVED = {"/camera/points"}
+if DERIVED & bridged:
+    fail("%s must be derived by depth_cloud, not bridged" % sorted(DERIVED))
+missing = SPEC_INPUTS - DERIVED - bridged
 if missing:
     fail("SPEC 4.1 input topics not bridged: %s" % sorted(missing))
 else:
-    ok("all %d SPEC 4.1 input topics present" % len(SPEC_INPUTS))
+    ok("all %d SPEC 4.1 input topics present" % len(SPEC_INPUTS - DERIVED))
 
 print("\n7. no launch file remaps anything onto %s" % CMD_OUT)
 # A remap pair whose target is /cmd_vel itself, not /cmd_vel_nav.

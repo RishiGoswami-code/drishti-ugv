@@ -34,6 +34,15 @@ def generate_launch_description():
             description='Set cpu to run without CUDA. Expect to miss the '
                         '100 ms perception budget in SPEC.md 8.'),
 
+        # Derives /camera/points from the depth image, for the costmaps.
+        Node(
+            package='drishti_perception',
+            executable='depth_cloud',
+            name='depth_cloud',
+            output='screen',
+            parameters=[{'use_sim_time': use_sim_time}],
+        ),
+
         Node(
             package='drishti_perception',
             executable='perception',

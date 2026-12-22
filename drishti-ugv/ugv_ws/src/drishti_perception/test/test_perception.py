@@ -20,6 +20,8 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from drishti_perception import health as H            # noqa: E402
+from drishti_perception.geometry import (             # noqa: E402
+    closer, nearest_in_path, unproject, valid_fraction)
 from drishti_perception.obstacle import (             # noqa: E402
     Detection, detection_distance, is_hazard, lethal_detections, nearest_obstacle)
 from drishti_perception.taxonomy import (             # noqa: E402
@@ -502,6 +504,42 @@ def test_detection_distance_rejects_a_non_2d_depth():
         CHECK(False, "should have raised")
     except ValueError:
         CHECK(True)
+
+
+def test_geometry_sees_what_no_detector_named():
+    case("geometry finds an unnamed obstacle, and ignores the ground")
+    fx = fy = 381.4
+    cx, cy, cam_h = 320.0, 240.0, 0.33
+    v = np.arange(480)[:, None] * np.ones((1, 640))
+    with np.errstate(divide="ignore"):
+        ground = np.where(v > cy, cam_h * fy / (v - cy), np.inf)
+
+    def nearest(depth):
+        return nearest_in_path(unproject(depth, fx, fy, cx, cy),
+                               cam_h, 0.30, 0.15, 1.0)
+
+    CHECK(math.isnan(nearest(ground)), "flat ground is not an obstacle")
+    CHECK(valid_fraction(ground) > 0.4)
+
+    ahead = ground.copy()
+    ahead[180:300, 290:350] = np.minimum(ahead[180:300, 290:350], 1.5)
+    CLOSE(nearest(ahead), 1.5, 1e-6)
+
+    aside = ground.copy()                       # 0.8 m left of the path
+    aside[180:300, 90:150] = np.minimum(aside[180:300, 90:150], 1.5)
+    CHECK(math.isnan(nearest(aside)), "beside the path is not in it")
+
+    speckle = ground.copy()
+    speckle[240, 320] = 0.2
+    CHECK(math.isnan(nearest(speckle)), "one bad pixel must not stop it")
+
+
+def test_empty_depth_is_not_clear():
+    case("an empty depth image has no valid pixels")
+    CHECK(valid_fraction(np.zeros((480, 640))) == 0.0)
+    CHECK(valid_fraction(np.full((480, 640), np.nan)) == 0.0)
+    CLOSE(closer(float("nan"), 2.0), 2.0, 1e-9)
+    CHECK(math.isnan(closer(float("nan"), float("nan"))))
 
 
 def main():

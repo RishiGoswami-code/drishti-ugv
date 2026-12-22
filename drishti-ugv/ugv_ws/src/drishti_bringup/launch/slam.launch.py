@@ -21,9 +21,10 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -42,6 +43,8 @@ def generate_launch_description():
         ('right/camera_info', '/camera/right/camera_info'),
         ('imu', '/imu/data'),
         ('odom', '/odom'),
+        # The node runs without a namespace; the supervisor listens here.
+        ('localization_pose', '/rtabmap/localization_pose'),
     ]
 
     return LaunchDescription([
@@ -67,10 +70,20 @@ def generate_launch_description():
             output='screen',
             parameters=[params, {
                 'use_sim_time': use_sim_time,
-                'Mem/IncrementalMemory': 'false' if localization else 'true',
+                # RTAB-Map's own parameters are strings, including booleans.
+                'Mem/IncrementalMemory': ParameterValue(
+                    PythonExpression(
+                        ["'false' if '", localization, "' == 'true' else 'true'"]),
+                    value_type=str),
+                'Mem/InitWMWithAllNodes': ParameterValue(
+                    localization, value_type=str),
             }],
             remappings=stereo_remaps,
-            arguments=['--delete_db_on_start'],
+            # Localising needs the stored map, so it never deletes it.
+            arguments=[PythonExpression([
+                "'--delete_db_on_start' if '",
+                LaunchConfiguration('delete_db_on_start'), "' == 'true' and '",
+                localization, "' != 'true' else ''"])],
         ),
 
         Node(

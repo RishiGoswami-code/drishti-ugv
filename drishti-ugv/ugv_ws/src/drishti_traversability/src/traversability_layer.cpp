@@ -14,6 +14,9 @@
 
 #include <grid_map_ros/GridMapRosConverter.hpp>
 #include <pluginlib/class_list_macros.hpp>
+#include <tf2/exceptions.h>
+#include <tf2/time.h>
+#include <tf2_ros/buffer.h>
 
 namespace drishti_traversability
 {
@@ -64,6 +67,35 @@ void TraversabilityLayer::onMap(grid_map_msgs::msg::GridMap::SharedPtr msg)
   have_map_ = true;
 }
 
+bool TraversabilityLayer::updateTransform()
+{
+  const std::string costmap_frame = layered_costmap_->getGlobalFrameID();
+  if (map_.getFrameId() == costmap_frame) {
+    cos_ = 1.0;
+    sin_ = tx_ = ty_ = 0.0;
+    return true;
+  }
+  try {
+    const auto tf = tf_->lookupTransform(
+      map_.getFrameId(), costmap_frame, tf2::TimePointZero);
+    const auto & q = tf.transform.rotation;
+    const double yaw = std::atan2(
+      2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+    cos_ = std::cos(yaw);
+    sin_ = std::sin(yaw);
+    tx_ = tf.transform.translation.x;
+    ty_ = tf.transform.translation.y;
+    return true;
+  } catch (const tf2::TransformException & ex) {
+    if (auto node = node_.lock()) {
+      RCLCPP_WARN_THROTTLE(
+        node->get_logger(), *node->get_clock(), 5000,
+        "cannot place the traversability map: %s", ex.what());
+    }
+    return false;
+  }
+}
+
 void TraversabilityLayer::updateBounds(
   double, double, double, double * min_x, double * min_y,
   double * max_x, double * max_y)
@@ -72,12 +104,24 @@ void TraversabilityLayer::updateBounds(
   if (!enabled_ || !have_map_) {
     return;
   }
+  placed_ = updateTransform();
+  if (!placed_) {
+    return;
+  }
   const grid_map::Position centre = map_.getPosition();
   const grid_map::Length length = map_.getLength();
-  *min_x = std::min(*min_x, centre.x() - length.x() / 2.0);
-  *min_y = std::min(*min_y, centre.y() - length.y() / 2.0);
-  *max_x = std::max(*max_x, centre.x() + length.x() / 2.0);
-  *max_y = std::max(*max_y, centre.y() + length.y() / 2.0);
+  for (const double sx : {-0.5, 0.5}) {
+    for (const double sy : {-0.5, 0.5}) {
+      const double dx = centre.x() + sx * length.x() - tx_;
+      const double dy = centre.y() + sy * length.y() - ty_;
+      const double wx = cos_ * dx + sin_ * dy;
+      const double wy = -sin_ * dx + cos_ * dy;
+      *min_x = std::min(*min_x, wx);
+      *min_y = std::min(*min_y, wy);
+      *max_x = std::max(*max_x, wx);
+      *max_y = std::max(*max_y, wy);
+    }
+  }
 }
 
 void TraversabilityLayer::updateCosts(
@@ -86,6 +130,11 @@ void TraversabilityLayer::updateCosts(
 {
   std::lock_guard<std::mutex> lock(mutex_);
   if (!enabled_ || !have_map_) {
+    return;
+  }
+
+  if (!placed_) {
+    current_ = false;
     return;
   }
 
@@ -120,7 +169,9 @@ void TraversabilityLayer::updateCosts(
                              static_cast<unsigned int>(j), wx, wy);
 
       grid_map::Index idx;
-      if (!map_.getIndex(grid_map::Position(wx, wy), idx)) {
+      const grid_map::Position terrain(
+        cos_ * wx - sin_ * wy + tx_, sin_ * wx + cos_ * wy + ty_);
+      if (!map_.getIndex(terrain, idx)) {
         continue;                        // outside the terrain map
       }
 

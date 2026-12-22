@@ -52,6 +52,17 @@ public:
 private:
   void onMap(grid_map_msgs::msg::GridMap::SharedPtr msg);
 
+  /// Refreshes the planar costmap -> terrain map transform. False if TF cannot
+  /// supply it, in which case the terrain map cannot be placed.
+  bool updateTransform();
+
+  // terrain = R(yaw) * costmap + t
+  double cos_{1.0};
+  double sin_{0.0};
+  double tx_{0.0};
+  double ty_{0.0};
+  bool placed_{false};
+
   rclcpp::Subscription<grid_map_msgs::msg::GridMap>::SharedPtr sub_;
   std::mutex mutex_;
   grid_map::GridMap map_;
