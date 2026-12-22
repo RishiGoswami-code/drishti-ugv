@@ -79,7 +79,15 @@ jobs:
           timeout 5 ros2 topic info /cmd_vel --verbose 2>&1 | tee /tmp/cmd_vel_info.txt
 
       # ---------------------------------------------------------------------
-      # Phase 1: Nav2 actually driving. Needs the Phase-1-only stub below,
+      # Phase 1: every Nav2 server reaches "active", and the supervisor is
+      # still the only publisher on /cmd_vel. This step FAILS the job if not.
+      # No goal is sent, so it does not show that the vehicle can navigate.
+      #
+      # The static map -> odom transform stands in for RTAB-Map (Phase 2):
+      # planner_server cannot activate without a map frame. It is started here
+      # and not in a launch file so that it cannot leak into a real run.
+      #
+      # Needs the Phase-1-only stub below,
       # because bringup.launch.py does not wire in Phase 4 perception yet,
       # and "no /perception/health ever arrives" is itself a stop condition
       # (CONTRIBUTING.md rule 2). See ugv_ws/tools/phase1_stub_perception_health.py
@@ -92,13 +100,35 @@ jobs:
           source install/setup.bash
           export DISPLAY=""
           (python3 tools/phase1_stub_perception_health.py > /tmp/stub_health.log 2>&1 &)
+          (ros2 run tf2_ros static_transform_publisher --frame-id map --child-frame-id odom > /tmp/stub_map_odom.log 2>&1 &)
           sleep 2
           (ros2 launch drishti_bringup bringup.launch.py sim:=gazebo world:=easy.sdf headless:=true > /tmp/bringup.log 2>&1 &)
-          sleep 20
-          echo "---- /cmd_vel, should show nonzero motion once Nav2 has a goal ----"
-          timeout 10 ros2 topic echo /cmd_vel 2>&1 | tee /tmp/cmd_vel_echo.log
+          active=false
+          deadline=$((SECONDS + 150))
+          while [ $SECONDS -lt $deadline ]; do
+            if timeout 10 ros2 service call /lifecycle_manager_navigation/is_active \
+                std_srvs/srv/Trigger 2>&1 | tee /tmp/nav2_active.log | grep -q "success=True"; then
+              active=true
+              break
+            fi
+            sleep 3
+          done
+          echo "---- Nav2 server states ----"
+          for n in controller_server smoother_server planner_server behavior_server bt_navigator; do
+            echo "$n: $(timeout 10 ros2 lifecycle get /$n 2>&1 | tail -1)"
+          done | tee /tmp/nav2_states.log
+          echo "---- velocity topics ----"
+          timeout 10 ros2 topic info /cmd_vel --verbose 2>&1 | tee /tmp/cmd_vel_with_nav2.log || true
+          timeout 10 ros2 topic info /cmd_vel_nav --verbose 2>&1 | tee /tmp/cmd_vel_nav.log || true
           echo "---- TF tree ----"
-          timeout 5 ros2 run tf2_tools view_frames 2>&1 | tee /tmp/tf_frames.log
+          timeout 15 ros2 run tf2_tools view_frames 2>&1 | tee /tmp/tf_frames.log || true
+          if [ "$active" != true ]; then
+            echo "::error::Nav2 did not become active"
+            tail -n 120 /tmp/bringup.log
+            exit 1
+          fi
+          grep -q "^Publisher count: 1$" /tmp/cmd_vel_with_nav2.log
+          grep -A3 "^Publisher count" /tmp/cmd_vel_with_nav2.log | grep -q "Node name: safety_supervisor"
 
       - name: Upload logs as artifacts (the log content is the evidence, not the pass mark)
         if: always()

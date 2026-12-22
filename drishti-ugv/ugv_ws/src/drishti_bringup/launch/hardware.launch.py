@@ -63,7 +63,6 @@ def generate_launch_description():
     pkg_description = get_package_share_directory('drishti_description')
 
     params = os.path.join(pkg_bringup, 'config', 'drishti.yaml')
-    nav2_params = os.path.join(pkg_bringup, 'config', 'nav2.yaml')
 
     # On hardware the clock is the wall clock. A node left on sim time would
     # timestamp against a /clock nobody publishes, and every staleness check in
@@ -154,15 +153,9 @@ def generate_launch_description():
 
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
-                os.path.join(
-                    get_package_share_directory('nav2_bringup'),
-                    'launch', 'navigation_launch.py')),
+                os.path.join(pkg_bringup, 'launch', 'nav2.launch.py')),
             condition=IfCondition(nav2_permitted),
-            launch_arguments={
-                'use_sim_time': sim_time,
-                'params_file': nav2_params,
-                'use_composition': 'False',
-            }.items(),
+            launch_arguments={'use_sim_time': sim_time}.items(),
         ),
 
         LogInfo(

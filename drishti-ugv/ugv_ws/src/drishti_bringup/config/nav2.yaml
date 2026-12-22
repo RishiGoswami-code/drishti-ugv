@@ -8,6 +8,9 @@
 # Nav2 can reach the base directly, the safety design is void and every claim
 # made about deterministic stopping becomes false.
 #
+# Nav2 has no parameter for this. The seam is the `cmd_vel` remapping in
+# launch/nav2.launch.py, checked by tools/check_wiring.py.
+#
 # After the first real bringup, confirm with:
 #     ros2 topic info /cmd_vel --verbose
 # It must list exactly one publisher, and that publisher must be
@@ -54,11 +57,6 @@ controller_server:
     min_y_velocity_threshold: 0.5
     min_theta_velocity_threshold: 0.001
     failure_tolerance: 0.3
-
-    # ------------------------------------------------------------------
-    # The safety seam. Do not point this at /cmd_vel.
-    # ------------------------------------------------------------------
-    cmd_vel_topic: /cmd_vel_nav
 
     progress_checker_plugins: ["progress_checker"]
     goal_checker_plugins: ["general_goal_checker"]
@@ -270,8 +268,6 @@ behavior_server:
     local_frame: odom
     global_frame: map
     robot_base_frame: base_link
-    # Recovery behaviours must also respect the seam.
-    cmd_vel_topic: /cmd_vel_nav
     behavior_plugins: ["spin", "backup", "drive_on_heading", "wait"]
     spin:
       plugin: "nav2_behaviors::Spin"
@@ -284,70 +280,3 @@ behavior_server:
     max_rotational_vel: 1.0
     min_rotational_vel: 0.4
     rotational_acc_lim: 3.2
-
-velocity_smoother:
-  ros__parameters:
-    use_sim_time: true
-    # Both sides stay on the Nav2 side of the seam. The supervisor sits
-    # downstream of everything here.
-    feedback: "OPEN_LOOP"
-    max_velocity: [1.2, 0.0, 1.9]
-    min_velocity: [-0.35, 0.0, -1.9]
-    max_accel: [1.5, 0.0, 3.2]
-    max_decel: [-2.5, 0.0, -3.2]
-    odom_topic: "/odom"
-    odom_duration: 0.1
-
-# ===========================================================================
-# collision_monitor -- placeholder config, added 27 Sep 2026.
-#
-# nav2_bringup's navigation_launch.py includes this node unconditionally
-# (Nav2 Jazzy source, ros-navigation/navigation2). Left unconfigured it fails
-# `on_configure()` with "parameter 'observation_sources' is not initialized"
-# and the lifecycle manager aborts the ENTIRE Nav2 bring-up -- this is what
-# broke the first real headless run of Phase 1.
-#
-# DO NOT copy Nav2's own example params verbatim to fix this: its shipped
-# nav2_params.yaml sets `cmd_vel_out_topic: "cmd_vel"`, which would make this
-# node a SECOND publisher on /cmd_vel -- exactly the invariant this file's own
-# header above exists to protect. `ros2 topic info /cmd_vel --verbose` must
-# keep showing exactly one publisher: safety_supervisor.
-#
-# This config is deliberately inert: cmd_vel_in_topic/cmd_vel_out_topic point
-# at placeholder topic names nothing else in this system publishes or
-# subscribes to, and polygons/observation_sources are empty, so the node
-# configures and activates cleanly without monitoring anything or touching
-# any real command topic. Deciding where collision_monitor should actually
-# sit in the pipeline -- if at all, given the safety supervisor already owns
-# every stop decision (SPEC.md 9) -- is a real design choice for the team,
-# not something to leave as a guessed default.
-# ===========================================================================
-collision_monitor:
-  ros__parameters:
-    use_sim_time: true
-    base_frame_id: "base_link"
-    odom_frame_id: "odom"
-    cmd_vel_in_topic: "collision_monitor/unused_in"
-    cmd_vel_out_topic: "collision_monitor/unused_out"
-    transform_tolerance: 0.5
-    source_timeout: 5.0
-    stop_pub_timeout: 2.0
-    base_shift_correction: true
-    polygons: []
-    # An empty list here was tried first and made things worse: it crashed
-    # the node outright (rclcpp::exceptions::InvalidParameterValueException,
-    # "No parameter value set") instead of cleanly failing to configure, and
-    # left the lifecycle manager hung waiting forever for a service call that
-    # would never come back. observation_sources apparently must be a real,
-    # non-empty, correctly-typed list -- so this points at a placeholder
-    # PointCloud2 topic nothing publishes to. It will simply always read as
-    # timed-out (no data), contributing no obstacle information -- still
-    # inert, but validly typed instead of relying on empty-list parsing that
-    # already proved unreliable.
-    observation_sources: ["placeholder_source"]
-    placeholder_source:
-      type: "pointcloud"
-      topic: "collision_monitor/unused_points"
-      min_height: 0.0
-      max_height: 3.0
-      enabled: true

@@ -46,10 +46,8 @@ def generate_launch_description():
     pkg_bringup = get_package_share_directory('drishti_bringup')
     pkg_sim = get_package_share_directory('drishti_sim')
     pkg_sim_isaac = get_package_share_directory('drishti_sim_isaac')
-    pkg_nav2 = get_package_share_directory('nav2_bringup')
 
     params_file = os.path.join(pkg_bringup, 'config', 'drishti.yaml')
-    nav2_params = os.path.join(pkg_bringup, 'config', 'nav2.yaml')
 
     return LaunchDescription([
         DeclareLaunchArgument(
@@ -92,14 +90,11 @@ def generate_launch_description():
             actions=[
                 IncludeLaunchDescription(
                     PythonLaunchDescriptionSource(
-                        os.path.join(pkg_nav2, 'launch', 'navigation_launch.py')),
-                    launch_arguments={
-                        'use_sim_time': 'true',
-                        'params_file': nav2_params,
-                        # No map server: there is no prior map. RTAB-Map
-                        # provides map -> odom from Phase 2 onward.
-                        'use_composition': 'False',
-                    }.items(),
+                        os.path.join(pkg_bringup, 'launch', 'nav2.launch.py')),
+                    # No map server: there is no prior map. RTAB-Map provides
+                    # map -> odom from Phase 2 onward. Until something does,
+                    # planner_server cannot activate.
+                    launch_arguments={'use_sim_time': 'true'}.items(),
                 ),
             ],
         ),

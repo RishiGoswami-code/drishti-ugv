@@ -16,7 +16,8 @@ invisible until something drives into a wall. This checks it without ROS:
   4. ground truth is read-only and never subscribed by the runtime graph
   5. /clock is bridged, or use_sim_time is a lie (SPEC.md 3.2 rule 4)
   6. every SPEC.md 4.1 input topic is actually bridged
-  7. no launch file remaps anything onto /cmd_vel
+  7. no launch file remaps anything onto /cmd_vel, Nav2 starts only the nodes
+     we list, and those that publish velocity are remapped to /cmd_vel_nav
   8. the SPEC.md 12 hardware contract still promises what the stack consumes,
      keeps the camera in optical frames, keeps the base subscribe-only on
      /cmd_vel, forbids GNSS, and orders the bring-up sequence with the e-stop
@@ -24,6 +25,7 @@ invisible until something drives into a wall. This checks it without ROS:
 
     python tools/check_wiring.py
 """
+import ast
 import os
 import re
 import sys
@@ -102,7 +104,7 @@ else:
         if value.strip() != CMD_NAV:
             fail("nav2.yaml %s = %r -- expected %s" % (dotted, value, CMD_NAV))
     if not failures:
-        ok("%d Nav2 command topics, all %s" % (len(declared), CMD_NAV))
+        ok("nav2.yaml names no other command topic")
 
 print("\n2. the supervisor sits on the seam")
 sup = drishti.get("safety_supervisor", {}).get("ros__parameters", {})
@@ -162,7 +164,8 @@ else:
     ok("all %d SPEC 4.1 input topics present" % len(SPEC_INPUTS))
 
 print("\n7. no launch file remaps anything onto %s" % CMD_OUT)
-remap_re = re.compile(r"remappings\s*=", re.S)
+# A remap pair whose target is /cmd_vel itself, not /cmd_vel_nav.
+remap_re = re.compile(r"""\(\s*['"][^'"]+['"]\s*,\s*['"]/?cmd_vel['"]\s*\)""")
 suspicious = []
 for d in LAUNCH_DIRS:
     if not os.path.isdir(d):
@@ -174,12 +177,39 @@ for d in LAUNCH_DIRS:
         body = "\n".join(
             ln for ln in open(path, encoding="utf-8").read().splitlines()
             if not ln.strip().startswith("#"))
-        if remap_re.search(body) and CMD_OUT in body:
+        if remap_re.search(body):
             suspicious.append(name)
+        # Upstream's launch file starts docking_server, which publishes cmd_vel
+        # unremapped, and collision_monitor, a second stop authority.
+        for banned_name in ("navigation_launch", "collision_monitor",
+                            "docking_server", "opennav_docking"):
+            if banned_name in body:
+                fail("%s uses %s, which can publish %s past the supervisor"
+                     % (name, banned_name, CMD_OUT))
 if suspicious:
-    fail("launch files remap near %s, check by hand: %s" % (CMD_OUT, suspicious))
+    fail("launch files remap onto %s: %s" % (CMD_OUT, suspicious))
 else:
     ok("no launch-level remapping onto %s" % CMD_OUT)
+
+# These publish the relative name `cmd_vel`, which is /cmd_vel unless remapped.
+NAV2_LAUNCH = os.path.join(
+    WS, "src", "drishti_bringup", "launch", "nav2.launch.py")
+VELOCITY_NODES = {"controller_server", "behavior_server"}
+nav2_tree = ast.parse(open(NAV2_LAUNCH, encoding="utf-8").read())
+consts = {n.targets[0].id: n.value for n in nav2_tree.body
+          if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)}
+seam = ast.literal_eval(consts["CMD_VEL_REMAP"])
+if seam != [("cmd_vel", CMD_NAV)]:
+    fail("nav2.launch.py CMD_VEL_REMAP is %r, expected cmd_vel -> %s"
+         % (seam, CMD_NAV))
+remapped = {entry.elts[1].value for entry in consts["SERVERS"].elts
+            if isinstance(entry.elts[2], ast.Name)
+            and entry.elts[2].id == "CMD_VEL_REMAP"}
+if not VELOCITY_NODES <= remapped:
+    fail("nav2.launch.py does not remap cmd_vel for %s"
+         % sorted(VELOCITY_NODES - remapped))
+else:
+    ok("Nav2 velocity publishers are remapped to %s" % CMD_NAV)
 
 print("\n8. hardware transfer contract (SPEC 12)")
 HARDWARE = os.path.join(WS, "src", "drishti_bringup", "config", "hardware.yaml")
