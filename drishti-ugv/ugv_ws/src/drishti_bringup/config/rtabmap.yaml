@@ -88,6 +88,11 @@ rtabmap:
     # Bad loop closures are rejected by RGBD/OptimizeMaxError, on by default.
     # Optimizer/Robust is its alternative and must not be combined with it.
     Optimizer/Robust: "false"
+    # Gravity links are for visual-inertial odometry; ours is wheel odometry on
+    # a plane. Left on, every IMU sample makes RTAB-Map optimise a one-node map,
+    # whose placeholder covariance is 1.0. That is above cov_max, so the
+    # supervisor never lets the vehicle move, and only moving would clear it.
+    Optimizer/GravitySigma: "0"
 
     # 2D occupancy grid for Nav2's global costmap.
     Grid/Sensor: "1"                       # 1 = from the cameras

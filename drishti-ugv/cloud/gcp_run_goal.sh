@@ -25,6 +25,12 @@ stop_group() {
     kill -KILL -- "-$1" 2>/dev/null
 }
 
+# A camera frame is about 900 KB and Linux's default socket buffer about 200 KB,
+# so DDS drops frames. Fast DDS uses the system default size.
+sudo -n sysctl -q -w net.core.rmem_max=16777216 net.core.wmem_max=16777216 \
+    net.core.rmem_default=8388608 net.core.wmem_default=8388608 \
+    || echo "warning: socket buffers not raised; camera frames may be lost"
+
 setsid ros2 launch drishti_bringup bringup.launch.py sim:=gazebo headless:=true \
     detector:=false world:="$WORLD" "$@" > "$OUT/stack.log" 2>&1 &
 STACK=$!
