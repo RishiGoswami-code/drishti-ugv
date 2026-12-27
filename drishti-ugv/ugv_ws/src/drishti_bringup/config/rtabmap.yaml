@@ -82,6 +82,11 @@ rtabmap:
     # cameras only act on a revisited place, so on a one-way drive the pose was
     # wheel odometry and nothing else.
     RGBD/NeighborLinkRefining: "true"
+    # Pixels around the odometry's guess in which to look for a match. A sharp
+    # turn puts a skid-steer's odometry 5-7 degrees out between two updates,
+    # about 33-47 px here. The default of 40 then rejects the very match that
+    # would have corrected it. 100 px allows about 15 degrees.
+    Vis/CorGuessWinSize: "100"
     RGBD/ProximityBySpace: "true"
     RGBD/AngularUpdate: "0.05"             # rad before a new node
     RGBD/LinearUpdate: "0.10"              # m before a new node

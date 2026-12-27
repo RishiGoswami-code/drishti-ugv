@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       cases:
-        description: Which machines to start, as a JSON list. "suite-3" drives seeded mission 3 of 20.
+        description: Which machines to start, as a JSON list. "suite-3" drives seeded mission 3 of 40.
         default: '["goal", "freeze", "images"]'
   push:
     paths:
@@ -141,9 +141,9 @@ jobs:
         if: startsWith(matrix.case, 'suite-')
         run: |
           case="${{ matrix.case }}"
-          RTF=0.12 SHARD="${case#suite-}/20" \
-              bash drishti-ugv/cloud/gcp_run_suite.sh easy20 20
-          cp -r ~/drishti_results/easy20 /tmp/suite
+          RTF=0.12 SHARD="${case#suite-}/40" \
+              bash drishti-ugv/cloud/gcp_run_suite.sh easy40 40
+          cp -r ~/drishti_results/easy40 /tmp/suite
           grep -q '"goal_reached": true' /tmp/suite/seed*/result.json
           grep -q '"collision": false' /tmp/suite/seed*/result.json
 
