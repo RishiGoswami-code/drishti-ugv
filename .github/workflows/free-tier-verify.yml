@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [goal, freeze]
+        case: [goal, freeze, images]
     steps:
       - uses: actions/checkout@v4
 
@@ -133,6 +133,16 @@ jobs:
           assert r["status"] == "halted after fault" and not r["collision"], r
           PY
 
+      # Lost frames look like a dead camera and stop the vehicle for nothing.
+      - name: Camera frames that arrive, by transport
+        if: matrix.case == 'images'
+        run: |
+          for dds in default udp big; do
+            echo "== $dds"
+            DDS=$dds CHECK=images RTF=0.12 OUT=/tmp/images_$dds \
+                bash drishti-ugv/cloud/gcp_run_goal.sh easy.sdf || true
+          done
+
       - name: Upload logs as artifacts (the log content is the evidence, not the pass mark)
         if: always()
         uses: actions/upload-artifact@v4
@@ -142,4 +152,5 @@ jobs:
             /tmp/*.log
             /tmp/goal
             /tmp/freeze
+            /tmp/images_*
           if-no-files-found: warn

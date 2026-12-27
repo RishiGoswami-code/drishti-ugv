@@ -192,6 +192,12 @@ def main(argv=None) -> int:
         limit = time.monotonic() + 5.0
         spin_until(lambda: cancel.done() or time.monotonic() > limit)
 
+    # Nav2 reports success while still rolling. Judge where the vehicle rests,
+    # once the 2 Hz SLAM pose has caught up.
+    rest = now() + 1.5
+    limit = time.monotonic() + 60.0
+    spin_until(lambda: now() > rest or time.monotonic() > limit)
+
     x, y, _ = truth[0]
     result["distance_to_goal_m"] = math.hypot(x - args.goal[0], y - args.goal[1])
     result["travelled_m"] = sum(

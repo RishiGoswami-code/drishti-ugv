@@ -25,16 +25,20 @@ stop_group() {
     kill -KILL -- "-$1" 2>/dev/null
 }
 
-# A camera frame is about 900 KB and Linux's default socket buffer about 200 KB,
-# so DDS drops frames. Fast DDS uses the system default size.
+# Room for whole camera frames between processes; see fastdds.xml. DDS=default
+# or DDS=udp exist to compare against.
+case "${DDS:-big}" in
+    big) export FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/../cloud/fastdds.xml" ;;
+    udp) export FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ;;
+esac
 sudo -n sysctl -q -w net.core.rmem_max=16777216 net.core.wmem_max=16777216 \
     net.core.rmem_default=8388608 net.core.wmem_default=8388608 \
-    || echo "warning: socket buffers not raised; camera frames may be lost"
+    || echo "warning: network buffers not raised"
 
 setsid ros2 launch drishti_bringup bringup.launch.py sim:=gazebo headless:=true \
     detector:=false world:="$WORLD" "$@" > "$OUT/stack.log" 2>&1 &
 STACK=$!
-trap 'stop_group $STACK 15' EXIT
+trap '[ -n "$BAG" ] && stop_group $BAG 20; stop_group $STACK 15' EXIT
 
 if [ -n "$RTF" ]; then
     for _ in $(seq 30); do
@@ -52,6 +56,12 @@ setsid ros2 bag record --use-sim-time -o "$OUT/bag" --topics \
     /perception/health /perception/nearest_obstacle /rtabmap/localization_pose \
     /plan /tf /tf_static /fault_events > "$OUT/bag.log" 2>&1 &
 BAG=$!
+
+# CHECK=images counts lost camera frames instead of driving.
+if [ "$CHECK" = images ]; then
+    timeout -k 10 260 python3 tools/measure_image_rate.py 10 | tee "$OUT/images.txt"
+    exit "${PIPESTATUS[0]}"
+fi
 
 timeout -k 10 1200 ros2 run drishti_eval run_goal --world "$WORLD" \
     --goal "$GX" "$GY" --out "$OUT/result.json"
