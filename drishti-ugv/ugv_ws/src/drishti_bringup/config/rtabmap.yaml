@@ -78,6 +78,10 @@ rtabmap:
     Rtabmap/LoopThr: "0.11"
     Rtabmap/TimeThr: "0"                   # no time budget; correctness first
     RGBD/OptimizeFromGraphEnd: "false"
+    # Correct each odometry step with the stereo images. Without this the
+    # cameras only act on a revisited place, so on a one-way drive the pose was
+    # wheel odometry and nothing else.
+    RGBD/NeighborLinkRefining: "true"
     RGBD/ProximityBySpace: "true"
     RGBD/AngularUpdate: "0.05"             # rad before a new node
     RGBD/LinearUpdate: "0.10"              # m before a new node

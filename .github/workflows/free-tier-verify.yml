@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       cases:
-        description: Which machines to start, as a JSON list. "suite-3" drives seeded mission 3 of 10.
+        description: Which machines to start, as a JSON list. "suite-3" drives seeded mission 3 of 20.
         default: '["goal", "freeze", "images"]'
   push:
     paths:
@@ -40,7 +40,8 @@ jobs:
         run: |
           # A stalled mirror once hung this step for 26 minutes. Everything that
           # uses the network is cut off and retried; unpacking never is.
-          retry() { for n in 1 2 3; do timeout -k 10 "$@" && return 0; echo "attempt $n failed: $*"; sleep 5; done; return 1; }
+          # Many machines starting at once can be refused, hence the growing wait.
+          retry() { for n in 1 2 3 4 5; do timeout -k 10 "$@" && return 0; echo "attempt $n failed: $*"; sleep $((n * n * 5 + RANDOM % 10)); done; return 1; }
           printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' \
               | sudo tee /etc/apt/apt.conf.d/80-timeouts
           retry 60 curl -fsSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key -o /tmp/ros.key
@@ -140,9 +141,9 @@ jobs:
         if: startsWith(matrix.case, 'suite-')
         run: |
           case="${{ matrix.case }}"
-          RTF=0.12 SHARD="${case#suite-}/10" \
-              bash drishti-ugv/cloud/gcp_run_suite.sh easy10 10
-          cp -r ~/drishti_results/easy10 /tmp/suite
+          RTF=0.12 SHARD="${case#suite-}/20" \
+              bash drishti-ugv/cloud/gcp_run_suite.sh easy20 20
+          cp -r ~/drishti_results/easy20 /tmp/suite
           grep -q '"goal_reached": true' /tmp/suite/seed*/result.json
           grep -q '"collision": false' /tmp/suite/seed*/result.json
 

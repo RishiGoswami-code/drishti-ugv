@@ -115,8 +115,10 @@ else:
     else:
         ok("DiffDrive left/right joint lists match the +y/-y wheels")
     sep = max(j.origin[0][1] for j in moving) - min(j.origin[0][1] for j in moving)
-    if not close(sep, dd.wheel_separation, 1e-6):
-        fail("wheel_separation %.4f disagrees with the wheel joints (%.4f)" % (dd.wheel_separation, sep))
+    # A skid-steer drives as if its wheels were further apart than they are,
+    # never closer; see skid_factor in the xacro.
+    if not 1.0 <= dd.wheel_separation / sep <= 2.0:
+        fail("wheel_separation %.4f is not 1 to 2 times the wheel spacing (%.4f)" % (dd.wheel_separation, sep))
     radii = {robot.links[j.child].visuals[0].dims[0] for j in moving}
     if radii != {dd.wheel_radius}:
         fail("wheel_radius %.4f disagrees with the wheel geometry %s" % (dd.wheel_radius, radii))

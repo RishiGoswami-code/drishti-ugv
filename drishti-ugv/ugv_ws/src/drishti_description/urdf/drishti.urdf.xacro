@@ -43,6 +43,12 @@
   <xacro:property name="wheel_width"      value="0.060"/>
   <xacro:property name="wheel_mass"       value="1.500"/>
   <xacro:property name="wheel_separation" value="0.440"/>
+  <!-- A skid-steer turns less than its wheels say. This scales the separation
+       the drive controller assumes. Fitted to nine easy-world missions (CI run
+       52122451362): it cut their dead-reckoning error from 0.25-1.51 m to
+       0.04-0.48 m, each mission checked with a value fitted without it. It
+       depends on the ground, so measure it again for any other surface. -->
+  <xacro:property name="skid_factor"      value="1.53"/>
   <xacro:property name="wheel_base"       value="0.400"/>
   <!-- Drop the axle below the body so the hull sits ~0.10 m off the ground. -->
   <xacro:property name="wheel_z"          value="-0.050"/>
@@ -263,7 +269,7 @@
       <left_joint>wheel_left_rear_joint</left_joint>
       <right_joint>wheel_right_front_joint</right_joint>
       <right_joint>wheel_right_rear_joint</right_joint>
-      <wheel_separation>${wheel_separation}</wheel_separation>
+      <wheel_separation>${wheel_separation*skid_factor}</wheel_separation>
       <wheel_radius>${wheel_radius}</wheel_radius>
       <max_linear_acceleration>1.5</max_linear_acceleration>
       <topic>cmd_vel</topic>
