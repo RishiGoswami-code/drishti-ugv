@@ -4,7 +4,9 @@
 # Usage: bash cloud/gcp_run_suite.sh <name> <count> [variant ...]
 # A variant is one quoted string of launch arguments; "" is a clean run.
 #   e.g. bash cloud/gcp_run_suite.sh pilot 5 "" "fault:=T17_depth_freeze fault_onset:=3"
+# SHARD=i/n runs only every n-th mission, so n machines can share a suite.
 set -o pipefail
+SHARD=${SHARD:-0/1}; LINE=-1
 NAME=${1:?suite name}; COUNT=${2:?number of missions}; shift 2
 [ $# -gt 0 ] || set -- ""
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -15,6 +17,8 @@ PYTHONPATH=$HERE/../ugv_ws/src/drishti_eval python3 -m drishti_eval.plan_suite \
 
 FAILED=0
 while read -r SEED WORLD GX GY ARGS; do
+    LINE=$((LINE + 1))
+    [ $((LINE % ${SHARD#*/})) -eq "${SHARD%/*}" ] || continue
     N=0
     for VARIANT in "$@"; do
         N=$((N + 1))

@@ -1,6 +1,6 @@
 name: Free-tier stack verification (CPU only, no GPU, no billing)
 
-# !! UNVERIFIED !! Never run. This is the corrected, no-cost counterpart to
+# This is the corrected, no-cost counterpart to
 # CLOUD_SETUP.md's AWS path -- see drishti-ugv/FREE_SETUP.md for why, and for
 # what is and isn't in scope here. Runs on GitHub's ubuntu-24.04 hosted
 # runner: the one Linux version ROS 2 Jazzy actually ships binaries for, so
@@ -9,12 +9,14 @@ name: Free-tier stack verification (CPU only, no GPU, no billing)
 # full Phase 6 suite are explicitly out of scope here -- see FREE_SETUP.md
 # for where those go instead.
 #
-# Expect this to fail on its first few runs. STATUS.md already names the
-# expected friction (rclcpp API details, unconfirmed gz topic names); this
-# workflow existing does not mean any of it has been proven to work yet.
+# What it has shown so far is in STATUS.md, "Verified in CI".
 
 on:
   workflow_dispatch:
+    inputs:
+      cases:
+        description: Which machines to start, as a JSON list. "suite-3" drives seeded mission 3 of 10.
+        default: '["goal", "freeze", "images"]'
   push:
     paths:
       - "drishti-ugv/ugv_ws/**"
@@ -29,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [goal, freeze, images]
+        case: ${{ fromJSON(inputs.cases || '["goal", "freeze", "images"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -133,6 +135,17 @@ jobs:
           assert r["status"] == "halted after fault" and not r["collision"], r
           PY
 
+      # One seeded mission: its own start, heading and goal.
+      - name: Seeded mission
+        if: startsWith(matrix.case, 'suite-')
+        run: |
+          case="${{ matrix.case }}"
+          RTF=0.12 SHARD="${case#suite-}/10" \
+              bash drishti-ugv/cloud/gcp_run_suite.sh easy10 10
+          cp -r ~/drishti_results/easy10 /tmp/suite
+          grep -q '"goal_reached": true' /tmp/suite/seed*/result.json
+          grep -q '"collision": false' /tmp/suite/seed*/result.json
+
       # Lost frames look like a dead camera and stop the vehicle for nothing.
       - name: Camera frames that arrive, by transport
         if: matrix.case == 'images'
@@ -153,4 +166,5 @@ jobs:
             /tmp/goal
             /tmp/freeze
             /tmp/images_*
+            /tmp/suite
           if-no-files-found: warn

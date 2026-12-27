@@ -22,8 +22,7 @@
 # v_max 1.2 m/s). They are not tuned. Phase 7 tunes them; EVALUATION.md
 # records what changed and what it did to the mission numbers.
 #
-# All five servers load this file and activate (STATUS.md). No goal has been
-# driven with it yet.
+# It has driven goals in the easy world (STATUS.md).
 
 amcl:
   ros__parameters:
