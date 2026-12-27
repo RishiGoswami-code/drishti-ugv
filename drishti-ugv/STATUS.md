@@ -13,8 +13,8 @@ Update it whenever a phase moves, a decision is made, or a suite is run.
 | | |
 |---|---|
 | **Phase** | Phases 0–7 written and statically checked; **partly exercised in CI** (see *Verified in CI*) |
-| **Last updated** | 8 October 2026 |
-| **Next action** | Drive to one goal in Gazebo with SLAM and perception running, then the mission suite |
+| **Last updated** | 27 December 2026 |
+| **Next action** | Reach the goal in 10 of 10 runs in the easy world, then the pilot suite |
 
 > **Simulator: Isaac Sim, from 8 October 2026 (D21).** The 6 September decision
 > (D15, Gazebo Harmonic) was reversed on the project owner's instruction. The
@@ -111,16 +111,30 @@ from the pass/fail mark alone:
   sent. The step was marked failed because the supervisor from the previous
   step was still running and was counted as a second `/cmd_vel` publisher.
 
-Checked offline only, not yet compiled or run in ROS:
+- **First goal reached** (run 52120563208, commit 480338a), easy world, nothing
+  stubbed, no detector, simulator slowed to 0.12x. One run each, so these show
+  the stack works; they are not results:
 
-- the camera frame, SLAM, costmap and terrain-layer changes made after 8f14187
-- fault injection through `bringup.launch.py fault:=...`, obstacle clearance from
-  ground truth, and the seeded batch runner `cloud/gcp_run_suite.sh`
-- simulated depth noise and textured ground, which the freeze check and SLAM
-  respectively depend on
-- the CI goal run and frozen-depth run, which replace the stubbed Nav2 step
-- the supervisor's escape rule and `DEPTH_FROZEN`; their C++ tests are written
-  but have not been executed
+  | | Goal | Depth frozen after 2 s of driving |
+  |---|---|---|
+  | Outcome | at rest 0.15 m from the goal | halted, `DEPTH_FROZEN` |
+  | Driven | 7.85 m in 13.8 s | 1.31 m after the freeze, 2.11 s to standstill |
+  | Smallest gap to an obstacle | 0.90 m | 0.99 m |
+  | SLAM error at the end | 0.05 m | 0.03 m |
+
+- Camera frames delivered, same run, out of about 295 made: Fast DDS defaults
+  16% (left), 27% (right), 76% (depth); UDP only 100%; the 32 MB shared memory
+  segment in `cloud/fastdds.xml` 100%. **Any launch outside
+  `cloud/gcp_run_goal.sh` needs that profile**, or lost frames stop the vehicle:
+  the run before it (52119184445) had 32 false `camera stale` stops, whose wheel
+  slip cost 0.40 m of localisation error.
+- The C++ unit tests, including the escape rule and `DEPTH_FROZEN`, pass, and
+  the C++ and Python decisions agree.
+
+Checked offline only, not yet run in ROS:
+
+- the medium and hard worlds, every fault other than frozen depth, the detector,
+  the terrain layer, and the batch runner `cloud/gcp_run_suite.sh`
 - the browser lab page still shows the previous stop rules, because its
   reference decisions have to be regenerated from the compiled C++
 
