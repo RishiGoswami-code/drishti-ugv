@@ -182,6 +182,17 @@ jobs:
                 bash drishti-ugv/cloud/gcp_run_goal.sh easy.sdf || true
           done
 
+      # Everything the analysis needs, without the large recordings.
+      - name: Upload scores
+        if: always() && startsWith(matrix.case, 'shadow-')
+        uses: actions/upload-artifact@v4
+        with:
+          name: scores-${{ github.run_number }}-${{ matrix.case }}
+          path: |
+            /tmp/shadow/seed*/*.json
+            /tmp/shadow/seed*/*.txt
+          if-no-files-found: warn
+
       - name: Upload logs as artifacts (the log content is the evidence, not the pass mark)
         if: always()
         uses: actions/upload-artifact@v4
