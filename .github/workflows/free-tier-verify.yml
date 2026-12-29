@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       cases:
-        description: Which machines to start, as a JSON list. "suite-3" drives seeded mission 3 of 40; "shadow-depth_loop-3" the same with a fault and all freeze checks watching ("shadow-none-3" without). "_norefine" after the fault turns off SLAM's image correction of odometry.
+        description: Which machines to start, as a JSON list. "suite-3" drives seeded mission 3 of 40; "shadow-depth_loop-3" the same with a fault and all freeze checks watching ("shadow-none-3" without). "_norefine" after the fault turns off SLAM's image correction of odometry; "shadow-none+T04-3" drives scenario T04 instead of the easy world.
         default: '["goal", "freeze", "images"]'
   push:
     paths:
@@ -155,6 +155,7 @@ jobs:
         run: |
           case="${{ matrix.case }}"; case="${case#shadow-}"
           fault="${case%-*}"; args="shadow:=true"; refine=true
+          case "$fault" in *+T*) export SCENARIO="${fault##*+}"; fault="${fault%+T*}" ;; esac
           case "$fault" in *_norefine) fault="${fault%_norefine}"; args="$args refine_odometry:=false"; refine=false ;; esac
           [ "$fault" = none ] || args="$args fault:=$fault fault_onset:=3"
           RTF=0.12 VARY=1 SHARD="${case##*-}/40" \

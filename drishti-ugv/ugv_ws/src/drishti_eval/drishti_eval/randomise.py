@@ -13,6 +13,8 @@ import shutil
 
 from .scenarios import Randomisation
 
+DRIVEN_ON = ("ground_plane", "platform", "ditch_bridge", "ramp", "steep_ramp")
+
 
 def _set(text: str, pattern: str, value: str) -> str:
     out, n = re.subn(pattern, lambda m: m.group(1) + value + m.group(2),
@@ -31,9 +33,12 @@ def world_text(text: str, r: Randomisation) -> str:
     text = _set(text, r'(<scene>.*?<ambient>).*?(</ambient>)',
                 "%.3f %.3f %.3f 1" % ((r.ambient,) * 3))
     text = _set(text, r'(name="sun">.*?<direction>).*?(</direction>)', sun)
-    ground = r'(<model name="ground_plane">.*?<%s>).*?(</%s>)'
-    for mu in ("mu", "mu2"):
-        text = _set(text, ground % (mu, mu), "%.3f" % r.ground_friction)
+    # Everything that is driven on, not only the plane under it.
+    for name in re.findall(r'<model name="(\w+)">', text):
+        if name.startswith(DRIVEN_ON):
+            for mu in ("mu", "mu2"):
+                text = _set(text, r'(<model name="%s">.*?<%s>).*?(</%s>)'
+                            % (name, mu, mu), "%.3f" % r.ground_friction)
     return text
 
 

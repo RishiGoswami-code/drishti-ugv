@@ -83,7 +83,7 @@ def main(argv=None) -> int:
         Parameter("use_sim_time", value=True)])
     truth, estimate, safety, track, faults = [], [], [], [], []
     timed, scores = [], []                  # for shadow.py, if a monitor runs
-    cameras, fault_seen = [False], []
+    cameras, fault_seen, heights = [False], [], []
     moved = {"at": (0.0, 0.0), "t": 0.0}
     ticks: Counter = Counter()
 
@@ -94,6 +94,7 @@ def main(argv=None) -> int:
         p = msg.pose.pose
         truth[:] = [(p.position.x, p.position.y, yaw_of(p.orientation))]
         track.append(truth[0])
+        heights.append(p.position.z)
         timed.append((msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9,
                       *truth[0]))
         if math.dist(truth[0][:2], moved["at"]) > 0.05:
@@ -145,6 +146,9 @@ def main(argv=None) -> int:
         gap, name = closest(track, scenery)
         result["min_clearance_m"], result["nearest_obstacle"] = gap, name
         result["collision"] = None if gap is None else gap <= CONTACT_M
+        # Shows a fall into the ditch, or a climb.
+        result["height_range_m"] = ([min(heights), max(heights)]
+                                    if heights else None)
         text = json.dumps(result, indent=2)
         print(text)
         if args.out:
@@ -200,6 +204,7 @@ def main(argv=None) -> int:
 
     ticks.clear()
     track.clear()
+    heights.clear()
     timed.clear()
     scores.clear()
     start = now()

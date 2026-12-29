@@ -14,7 +14,7 @@ import json
 import sys
 
 from .faults import FAILURE_SCENARIOS
-from .scenarios import coverage, missing_scenarios, suite
+from .scenarios import WORLDS, coverage, missing_scenarios, suite
 
 
 def main(argv=None):
@@ -23,6 +23,9 @@ def main(argv=None):
     parser.add_argument("--base-seed", type=int, default=0)
     parser.add_argument("--world", default=None,
                         help="restrict to one world; default is a mix")
+    parser.add_argument("--scenario", default=None, choices=sorted(
+                            s for ids in WORLDS.values() for s in ids),
+                        help="only this scenario, in the world it belongs to")
     parser.add_argument("--fault-scenario", default=None,
                         choices=sorted(FAILURE_SCENARIOS),
                         help="inject a failure scenario into every mission")
@@ -32,8 +35,10 @@ def main(argv=None):
     parser.add_argument("--json", help="write the full plan here")
     args = parser.parse_args(argv)
 
+    if args.scenario:
+        args.world = next(w for w, ids in WORLDS.items() if args.scenario in ids)
     missions = suite(args.count, base_seed=args.base_seed,
-                     world=args.world, fault_scenario=args.fault_scenario,
+                     world=args.world, scenario=args.scenario, fault_scenario=args.fault_scenario,
                      mission_timeout_s=args.timeout)
 
     counts = coverage(missions)

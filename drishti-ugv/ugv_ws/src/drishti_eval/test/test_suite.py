@@ -343,10 +343,30 @@ def test_hard_world_goals_lie_beyond_the_ditch():
     # The ditch spans x in [11.0, 12.6]. A goal short of it would let T07 pass
     # without ever facing the obstacle it exists to test.
     for seed in range(300):
-        m = generate(seed, world="hard.sdf")
+        m = generate(seed, world="hard.sdf", scenario="T07")
         CHECK(m.goal_xy[0] > 12.6, "goal at x=%.2f is before the ditch"
               % m.goal_xy[0])
         CLOSE(m.spawn_z, 0.60)
+
+
+def test_goals_need_what_the_scenario_is_named_after():
+    case("each scenario's goal needs its own difficulty and no other")
+    for seed in range(300):
+        x, _ = generate(seed, world="hard.sdf", scenario="T03").goal_xy
+        CHECK(6.7 < x < 10.0, "T03 past the rocks, clear of the ditch: %.2f" % x)
+        x, y = generate(seed, world="medium.sdf", scenario="T04").goal_xy
+        CHECK(abs(y) > 3.0, "T04 clear of the ramp")
+        x, y = generate(seed, world="medium.sdf", scenario="T05").goal_xy
+        CHECK(8.6 < x < 12.0 and abs(y) < 1.5, "T05 on the ramp")
+        CHECK(generate(seed, world="medium.sdf", scenario="T06").goal_xy[0] > 16.5)
+
+
+def test_easy_missions_never_change():
+    case("seeded easy missions stay what the recorded runs used")
+    for seed, goal in ((3, (9.896, 0.323)),):
+        m = generate(seed, world="easy.sdf")
+        CLOSE(m.goal_xy[0], goal[0], 1e-3)
+        CLOSE(m.goal_xy[1], goal[1], 1e-3)
 
 
 def test_randomisation_stays_inside_its_declared_envelope():

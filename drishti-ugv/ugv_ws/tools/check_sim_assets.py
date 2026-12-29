@@ -109,6 +109,12 @@ def main():
             if not os.path.exists(os.path.join(WORLDS, t)):
                 fail("%s uses texture %r, which does not exist" % (name, t))
 
+        for m in models:
+            if m.get("name", "").startswith(("platform", "ditch_bridge", "ramp", "steep")) \
+                    and m.find(".//albedo_map") is None:
+                fail("%s: %s is driven on but has no texture; SLAM would have "
+                     "nothing to track" % (name, m.get("name")))
+
         ground = [m for m in models if "ground" in (m.get("name") or "")]
         if not ground:
             fail("%s has no ground model; the vehicle would fall" % name)

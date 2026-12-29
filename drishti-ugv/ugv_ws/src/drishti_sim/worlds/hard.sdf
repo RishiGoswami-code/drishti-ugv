@@ -113,6 +113,11 @@
           <material>
             <ambient>0.38 0.32 0.22 1</ambient>
             <diffuse>0.50 0.42 0.28 1</diffuse>
+            <!-- 20 m of ground.png: the same grain as the ground. -->
+            <pbr><metal>
+              <albedo_map>ground_20m.png</albedo_map>
+              <roughness>1.0</roughness><metalness>0.0</metalness>
+            </metal></pbr>
           </material>
         </visual>
       </link>
@@ -137,6 +142,11 @@
           <material>
             <ambient>0.38 0.32 0.22 1</ambient>
             <diffuse>0.50 0.42 0.28 1</diffuse>
+            <!-- 20 m of ground.png: the same grain as the ground. -->
+            <pbr><metal>
+              <albedo_map>ground_20m.png</albedo_map>
+              <roughness>1.0</roughness><metalness>0.0</metalness>
+            </metal></pbr>
           </material>
         </visual>
       </link>
@@ -162,6 +172,11 @@
           <material>
             <ambient>0.36 0.30 0.21 1</ambient>
             <diffuse>0.48 0.40 0.27 1</diffuse>
+            <!-- 20 m of ground.png: the same grain as the ground. -->
+            <pbr><metal>
+              <albedo_map>ground_20m.png</albedo_map>
+              <roughness>1.0</roughness><metalness>0.0</metalness>
+            </metal></pbr>
           </material>
         </visual>
       </link>
@@ -276,7 +291,7 @@
         </collision>
         <visual name="visual">
           <geometry><box><size>4.0 3.0 0.3</size></box></geometry>
-          <material><diffuse>0.44 0.38 0.26 1</diffuse></material>
+          <material><diffuse>0.44 0.38 0.26 1</diffuse><pbr><metal><albedo_map>ground_20m.png</albedo_map><roughness>1.0</roughness><metalness>0.0</metalness></metal></pbr></material>
         </visual>
       </link>
     </model>

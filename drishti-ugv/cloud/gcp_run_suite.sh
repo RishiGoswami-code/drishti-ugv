@@ -5,6 +5,7 @@
 # A variant is one quoted string of launch arguments; "" is a clean run.
 #   e.g. bash cloud/gcp_run_suite.sh pilot 5 "" "fault:=T17_depth_freeze fault_onset:=3"
 # VARY=1 gives every mission its own sunlight, camera noise and ground friction.
+# SCENARIO=T04 drives that scenario of EVALUATION.md, in its own world.
 # SHARD=i/n runs only every n-th mission, so n machines can share a suite.
 set -o pipefail
 SHARD=${SHARD:-0/1}; LINE=-1
@@ -14,7 +15,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$HOME/drishti_results/$NAME
 mkdir -p "$ROOT"
 PYTHONPATH=$HERE/../ugv_ws/src/drishti_eval python3 -m drishti_eval.plan_suite \
-    --count "$COUNT" --world easy.sdf --json "$ROOT/plan.json" || exit 1
+    --count "$COUNT" $([ -n "$SCENARIO" ] && echo "--scenario $SCENARIO" || echo "--world easy.sdf") --json "$ROOT/plan.json" || exit 1
 
 FAILED=0
 while read -r SEED WORLD GX GY ARGS; do

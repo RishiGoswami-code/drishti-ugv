@@ -47,8 +47,20 @@ def ground_height(world: str) -> float:
 #: Obstacles close to where goals are drawn: x, y, radius of the circle round it.
 NEAR_GOALS: Dict[str, Tuple[Tuple[float, float, float], ...]] = {
     "easy.sdf": ((7.4, 2.6, 0.33),),
+    "medium.sdf": ((11.5, -3.1, 0.22), (16.5, 3.8, 0.20), (20.0, -2.4, 0.19)),
+    "hard.sdf": ((6.4, -1.6, 0.32),),
 }
 GOAL_MARGIN_M = 1.2
+
+#: Where each scenario's goal lies: (x range, distance to the side of the axis).
+#: A scenario must need the thing it is named after, and nothing harder.
+GOALS: Dict[str, Tuple[Tuple[float, float], Tuple[float, float]]] = {
+    "T03": ((8.0, 9.5), (0.0, 2.0)),       # past the rocks, short of the ditch
+    "T04": ((9.0, 12.0), (3.3, 4.5)),      # past a tree, beside the ramp
+    "T05": ((9.5, 11.5), (0.0, 1.0)),      # up on the ramp
+    "T06": ((17.0, 19.0), (0.0, 1.5)),     # over the ramp and down again
+    "T07": ((16.0, 20.0), (0.0, 2.0)),     # beyond the ditch, before the walls
+}
 
 
 @dataclass(frozen=True)
@@ -130,16 +142,21 @@ def generate(seed: int,
     start = (rng.uniform(-1.0, 1.0), rng.uniform(-1.5, 1.5))
     start_yaw = rng.uniform(-0.35, 0.35)
 
-    # Goal far enough to be a real traverse. On hard.sdf the ditch sits across
-    # the direct line at x in [11.0, 12.6], so a goal beyond it forces the
-    # detour that T07 is actually testing.
-    goal_x = rng.uniform(8.0, 12.0) if world != "hard.sdf" else rng.uniform(16.0, 22.0)
-    goal = (goal_x, rng.uniform(-2.0, 2.0))
+    # Goal far enough to be a real traverse.
+    along, aside = GOALS.get(scenario, ((8.0, 12.0), None))
+
+    def draw():
+        x = rng.uniform(*along)
+        if aside is None:
+            return x, rng.uniform(-2.0, 2.0)
+        return x, rng.choice((-1.0, 1.0)) * rng.uniform(*aside)
+
+    goal = draw()
     # The supervisor refuses to advance within d_emergency of an obstacle, so a
     # goal beside one can fail without anything being wrong. Draw again.
     while any(math.dist(goal, (x, y)) < r + GOAL_MARGIN_M
               for x, y, r in NEAR_GOALS.get(world, ())):
-        goal = (rng.uniform(8.0, 12.0), rng.uniform(-2.0, 2.0))
+        goal = draw()
 
     randomisation = Randomisation(
         sun_azimuth_deg=rng.uniform(0.0, 360.0),
