@@ -14,7 +14,7 @@ Update it whenever a phase moves, a decision is made, or a suite is run.
 |---|---|
 | **Phase** | Phases 0–7 written and statically checked; **partly exercised in CI** (see *Verified in CI*) |
 | **Last updated** | 29 December 2026 |
-| **Next action** | Follow-up to the pilot: is the harm caused by our SLAM setting, and do noisy freezes behave the same? Then freeze the protocol |
+| **Next action** | Check fault-free driving in the medium and hard worlds, then freeze the protocol for the main study |
 
 > **Simulator: Isaac Sim, from 8 October 2026 (D21).** The 6 September decision
 > (D15, Gazebo Harmonic) was reversed on the project owner's instruction. The
@@ -186,7 +186,27 @@ from the pass/fail mark alone:
   8 of 8 differing pairs go the same way (exact p = 0.008). Limits of this result:
   noisy freezes were not in it; the fault always came early, with rocks in view;
   and `RGBD/NeighborLinkRefining` lets SLAM trust images over wheels, so the harm
-  from frozen colour may depend on that setting. Not tested yet.
+  from frozen colour may depend on that setting: it does, see below.
+- **Follow-up, 39 of 40 runs drove** (runs 52555176941 and 52557836774, commit
+  21c94e6; one runner failed to install ROS). Same seeds and conditions as the pilot.
+  Every run's own log confirms the SLAM setting it used.
+
+  | Condition | SLAM corrects odometry from images | Reached goal |
+  |---|---|---|
+  | none (pilot) | on | 10 / 10 |
+  | none | off | 9 / 9 |
+  | colour frozen (pilot) | on | **0 / 10** |
+  | colour frozen | off | **9 / 10** |
+  | colour frozen, with noise | on | 0 / 10 |
+  | depth frozen, with noise | on | 8 / 10, 1 contact |
+
+  **The setting causes the harm** (9 of 9 differing pairs, exact p = 0.004). It buys
+  accuracy: median final SLAM error in clean runs 0.05 m on, 0.13 m off.
+  Noisy freezes defeat every byte comparison (0 of 20). Tuned as well as these data
+  allow, "low change" matches the motion check on colour (10/10; false alarms in 1
+  of 19 clean runs against 2), but cannot work on depth: any limit that catches the
+  freeze promptly also fires in 19 of 19 clean runs. Motion on depth: 10/10, false
+  alarms in 1 to 2 of 19. Limits were tuned and scored on the same runs.
 - The C++ unit tests, including the escape rule and `DEPTH_FROZEN`, pass, and
   the C++ and Python decisions agree.
 
