@@ -13,8 +13,8 @@ Update it whenever a phase moves, a decision is made, or a suite is run.
 | | |
 |---|---|
 | **Phase** | Phases 0–7 written and statically checked; **partly exercised in CI** (see *Verified in CI*) |
-| **Last updated** | 27 December 2026 |
-| **Next action** | Reach the goal in 10 of 10 runs in the easy world, then the pilot suite |
+| **Last updated** | 29 December 2026 |
+| **Next action** | Build the missing faults and checks (noisy and looping freezes, motion check, sampled light and friction), then the pilot suite |
 
 > **Simulator: Isaac Sim, from 8 October 2026 (D21).** The 6 September decision
 > (D15, Gazebo Harmonic) was reversed on the project owner's instruction. The
@@ -128,6 +128,21 @@ from the pass/fail mark alone:
   `cloud/gcp_run_goal.sh` needs that profile**, or lost frames stop the vehicle:
   the run before it (52119184445) had 32 false `camera stale` stops, whose wheel
   slip cost 0.40 m of localisation error.
+- **Seeded easy-world missions**, goals 8 to 12 m away, each with its own start,
+  heading and goal. Pass: at rest within 0.25 m, no collision. Fault-free.
+
+  | Run | Commit | Change | Reached / drove |
+  |---|---|---|---|
+  | 52122451362 | ecb9970 | none | 1 / 9 |
+  | 52124132693 | 46d9694 | skid-steer factor 1.53, stereo refines odometry | 16 / 19 |
+  | 52126200217 | cdf1d79 | stereo match search 40 to 100 px | **22 / 22** |
+
+  The last row is 19 seeds never used before plus the three misses of the row
+  above. In it: distance to goal 0.07 to 0.23 m, final SLAM error 0.02 to 0.17 m,
+  smallest gap to an obstacle 0.25 m, no collision, no false stop. One runner in
+  each run failed to install ROS and drove nothing; those are not counted.
+  19 of 19 new seeds puts the true success rate above 82% (exact 95% interval),
+  no higher: a claim of 95% needs about 75 clean missions.
 - The C++ unit tests, including the escape rule and `DEPTH_FROZEN`, pass, and
   the C++ and Python decisions agree.
 
