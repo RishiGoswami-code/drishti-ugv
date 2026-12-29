@@ -165,6 +165,16 @@ jobs:
             grep -o 'Setting RTAB-Map parameter.*' "$run/stack.log" > "$run/slam.txt"
             grep -q "\"RGBD/NeighborLinkRefining\"=\"$refine\"" "$run/slam.txt"
           done
+          # The same images again under other SLAM settings; a diagnosis, so its
+          # failure must not hide the drive's own result.
+          if [ "$fault" = none ]; then
+            (source /opt/ros/jazzy/setup.bash
+             for run in /tmp/shadow/seed*/; do
+               cp ~/.ros/drishti_rtabmap.db "$run/rtabmap.db" &&
+               timeout 600 python3 drishti-ugv/cloud/slam_replay.py "$run/rtabmap.db" \
+                   "$run/shadow.json" "$run/slam_replay.json"
+             done) || echo "::warning::SLAM replay failed"
+          fi
           cd drishti-ugv/ugv_ws/src/drishti_eval
           python3 -m drishti_eval.shadow /tmp/shadow/seed*/shadow.json
           python3 - "$fault" /tmp/shadow/seed*/shadow.json <<'PY'

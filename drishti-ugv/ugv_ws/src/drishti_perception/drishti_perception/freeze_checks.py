@@ -34,6 +34,8 @@ MAX_RANGE_M = 12.0
 #: How different "moved" and "nothing moved" must be for a pixel to vote.
 MIN_CHANGE = {"rgb": 4.0, "depth": 0.05}
 MIN_VOTES = 40
+#: How far 1/depth may bend from one pixel to the next before it is an edge.
+MAX_BEND = 0.06
 
 Pose = Tuple[float, float, float]
 
@@ -129,6 +131,21 @@ def sample_depth(depth: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarray:
     return np.divide(1.0, between, out=np.zeros_like(between), where=whole)
 
 
+def without_edges(depth: np.ndarray) -> np.ndarray:
+    """Depth with the pixels at the end of a surface set to 0.
+
+    1/depth is a straight line across any flat surface, so it only bends where
+    one surface ends. Blending across such a place invents a surface: at the rim
+    of a ditch that made a healthy camera look frozen.
+    """
+    inverse = np.divide(1.0, depth, out=np.zeros_like(depth), where=depth > 0.0)
+    keep = depth > 0.0
+    for line, kept in ((inverse, keep), (inverse.T, keep.T)):
+        bend = np.abs(line[:-2] + line[2:] - 2.0 * line[1:-1])
+        kept[1:-1] &= bend <= MAX_BEND * line[1:-1]
+    return np.where(keep, depth, 0.0)
+
+
 def motion_vote(kind: str, old: np.ndarray, new: np.ndarray,
                 old_depth: np.ndarray, k, moved: Pose,
                 camera_xy: Tuple[float, float]) -> Tuple[Optional[float], int]:
@@ -137,6 +154,9 @@ def motion_vote(kind: str, old: np.ndarray, new: np.ndarray,
     `old` and `new` are small images of one stream, `old_depth` the depth that
     belongs to `old`. None when too few pixels could tell the difference.
     """
+    if kind == "depth":
+        old = old_depth = without_edges(old)
+        new = without_edges(new)
     index, u, v, z = warp(old_depth, k, moved, camera_xy)
     if index.size < MIN_VOTES:
         return None, 0

@@ -201,6 +201,36 @@ def test_open_ground_tells_nothing():
         CHECK(verdict["low_change"]["false_alarms"] or verdict["low_change"].get("detected"))
 
 
+def test_the_rim_of_a_ditch_is_not_a_frozen_camera():
+    """Blending depth across the rim once made healthy images vote "frozen"."""
+    f = 320.0 / math.tan(1.3962634 / 2.0)
+    k = F.shrink_intrinsics((f, f, 319.5, 239.5))
+    fall = ((np.arange(480) - 239.5) / f)[:, None] * np.ones((1, 640))
+    height, top, rim, far = 0.78, 0.45, 11.0, 12.6
+
+    def view(x):
+        with np.errstate(divide="ignore", invalid="ignore"):
+            on_top = np.where(fall > 0, (height - top) / fall, np.inf)
+            floor = np.where(fall > 0, height / fall, np.inf)
+        hit = x + on_top
+        wall = far - x
+        below = np.where(x + floor < far, floor,
+                         np.where(height - wall * fall < top, wall, on_top))
+        depth = np.where(hit < rim, on_top, below)
+        return F.shrink_depth(np.where(depth < 20.0, depth, 0.0))
+
+    told = 0
+    for x in np.arange(3.0, 9.6, 0.1):
+        old, new = view(x), view(x + 0.12)
+        args = (old, k, (0.12, 0.0, 0.0), (0.28, 0.06))
+        healthy, _ = F.motion_vote("depth", old, new, *args)
+        frozen, _ = F.motion_vote("depth", old, old, *args)
+        CHECK(healthy is None or healthy > 0.9, "healthy at x=%.1f: %s" % (x, healthy))
+        CHECK(frozen is None or frozen < 0.1, "frozen at x=%.1f: %s" % (x, frozen))
+        told += frozen is not None
+    CHECK(told > 5, "a frozen camera must still show near the ditch wall")
+
+
 def test_corruption():
     rng = np.random.default_rng(0)
     depth = np.array([1.0, np.inf, 2.0, np.nan], np.float32)

@@ -54,7 +54,7 @@ fi
 setsid ros2 bag record --use-sim-time -o "$OUT/bag" --topics \
     /ground_truth/pose /odom /cmd_vel /cmd_vel_nav /safety/state \
     /perception/health /perception/nearest_obstacle /rtabmap/localization_pose \
-    /perception/freeze_scores /plan /tf /tf_static /fault_events > "$OUT/bag.log" 2>&1 &
+    /perception/freeze_scores /rtabmap/info /plan /tf /tf_static /fault_events > "$OUT/bag.log" 2>&1 &
 BAG=$!
 
 # CHECK=images counts lost camera frames instead of driving.
