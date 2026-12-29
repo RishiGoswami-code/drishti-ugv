@@ -14,7 +14,7 @@ Update it whenever a phase moves, a decision is made, or a suite is run.
 |---|---|
 | **Phase** | Phases 0–7 written and statically checked; **partly exercised in CI** (see *Verified in CI*) |
 | **Last updated** | 29 December 2026 |
-| **Next action** | Check fault-free driving in the medium and hard worlds, then freeze the protocol for the main study |
+| **Next action** | Stop single wrong SLAM corrections, make low humps obstacles, then repeat T03 and T04 |
 
 > **Simulator: Isaac Sim, from 8 October 2026 (D21).** The 6 September decision
 > (D15, Gazebo Harmonic) was reversed on the project owner's instruction. The
@@ -208,6 +208,20 @@ from the pass/fail mark alone:
   of 19 clean runs against 2), but cannot work on depth: any limit that catches the
   freeze promptly also fires in 19 of 19 clean runs. Motion on depth: 10/10, false
   alarms in 1 to 2 of 19. Limits were tuned and scored on the same runs.
+- **Medium and hard worlds, fault-free, 16 of 20 runs drove** (run 52565934990; four
+  runners failed to install ROS). **Not good enough yet for the main study.**
+
+  | Scenario | Reached goal | What went wrong |
+  |---|---|---|
+  | T03 dense rocks (hard) | 5 / 8, no contact | stopped 0.30, 0.38 and 0.63 m away |
+  | T04 trees (medium) | 2 / 5, no tree touched | two beached on hump_b with wheels turning; one SLAM heading jump |
+  | T05 goal on the ramp | 0 / 1 | no path: the costmap marks the ramp as an obstacle |
+  | T07 beyond the ditch | 0 / 2 | both drove into it: nothing senses a drop without the terrain layer |
+
+  Traced in the recordings of two of these: SLAM was within 0.04 m, then moved by
+  about 0.46 m (T03, seed 5) or 12 degrees (T04, seed 0) in one update and stayed
+  wrong. Wheel distance matched the truth to 1% in every T03 run. Nav2 reported
+  success 4.6 m from the goal in the two beached runs; the supervisor said nothing.
 - The C++ unit tests, including the escape rule and `DEPTH_FROZEN`, pass, and
   the C++ and Python decisions agree.
 
