@@ -1,6 +1,6 @@
 """Resolve the small xacro subset this workspace uses, without ROS or xacro.
 
-Handles <xacro:property>, ${...} expressions and <xacro:macro> with parameters,
+Handles <xacro:property>, <xacro:arg> defaults, ${...} expressions and <xacro:macro> with parameters,
 which is all drishti.urdf.xacro needs. Shared by the offline checkers so each of
 them sees the same expansion.
 """
@@ -32,7 +32,9 @@ def evaluate(expr, props):
 def substitute(text, props):
     if text is None:
         return None
-    out, guard = text, 0
+    out, guard = re.sub(
+        r"\$\(arg (\w+)\)",
+        lambda m: props.get("__args__", {}).get(m.group(1), m.group(0)), text), 0
     while "${" in out and guard < 10:
         guard += 1
         new = ""
@@ -70,6 +72,9 @@ def expand(node, props, out, on_error=print):
                 props[child.get("name")] = float(val)
             except (TypeError, ValueError):
                 props[child.get("name")] = val
+            continue
+        if tag == "{%s}arg" % XACRO_NS:
+            props.setdefault("__args__", {})[child.get("name")] = child.get("default")
             continue
         if tag == "{%s}macro" % XACRO_NS:
             props.setdefault("__macros__", {})[child.get("name")] = child

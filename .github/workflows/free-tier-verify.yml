@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       cases:
-        description: Which machines to start, as a JSON list. "suite-3" drives seeded mission 3 of 40.
+        description: Which machines to start, as a JSON list. "suite-3" drives seeded mission 3 of 40; "shadow-depth_loop-3" the same with a fault and all freeze checks watching ("shadow-none-3" without).
         default: '["goal", "freeze", "images"]'
   push:
     paths:
@@ -147,6 +147,31 @@ jobs:
           grep -q '"goal_reached": true' /tmp/suite/seed*/result.json
           grep -q '"collision": false' /tmp/suite/seed*/result.json
 
+      # The experiment itself: every freeze check scores the same drive and none
+      # acts, in varied light, camera noise and friction. The outcome is data,
+      # not a pass mark; this fails only when the data is missing.
+      - name: Shadow run
+        if: startsWith(matrix.case, 'shadow-')
+        run: |
+          case="${{ matrix.case }}"; case="${case#shadow-}"
+          fault="${case%-*}"; args="shadow:=true"
+          [ "$fault" = none ] || args="$args fault:=$fault fault_onset:=3"
+          RTF=0.12 VARY=1 SHARD="${case##*-}/40" \
+              bash drishti-ugv/cloud/gcp_run_suite.sh shadow 40 "$args" || true
+          cp -r ~/drishti_results/shadow /tmp/shadow
+          cd drishti-ugv/ugv_ws/src/drishti_eval
+          python3 -m drishti_eval.shadow /tmp/shadow/seed*/shadow.json
+          python3 - "$fault" /tmp/shadow/seed*/shadow.json <<'PY'
+          import json, sys
+          run = json.load(open(sys.argv[2]))
+          assert bool(run["fault"]) == (sys.argv[1] != "none"), run["fault"]
+          for s in ("rgb", "depth"):
+              rows = [r for r in run["rows"] if r["s"] == s]
+              voted = [r for r in rows if r["motion"] is not None]
+              print(s, len(rows), "frames,", len(voted), "could tell")
+              assert len(rows) > 30, s
+          PY
+
       # Lost frames look like a dead camera and stop the vehicle for nothing.
       - name: Camera frames that arrive, by transport
         if: matrix.case == 'images'
@@ -168,4 +193,5 @@ jobs:
             /tmp/freeze
             /tmp/images_*
             /tmp/suite
+            /tmp/shadow
           if-no-files-found: warn

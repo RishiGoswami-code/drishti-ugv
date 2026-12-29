@@ -52,6 +52,10 @@ class FaultKind(str, Enum):
     #: Keep republishing the last message with a fresh timestamp. The stream
     #: looks alive and is lying.
     FREEZE = "freeze"
+    #: The last image again, with fresh noise on it. No two frames are equal.
+    NOISY_FREEZE = "noisy_freeze"
+    #: The last second of images, over and over.
+    LOOP = "loop"
     #: Keep the payload but stop advancing the timestamp, so age grows while
     #: messages still arrive.
     STALE_STAMP = "stale_stamp"
@@ -153,6 +157,8 @@ SEVERITY: Tuple[FaultKind, ...] = (
     FaultKind.STALE_STAMP,
     FaultKind.EMPTY,
     FaultKind.NAN,
+    FaultKind.LOOP,
+    FaultKind.NOISY_FREEZE,
     FaultKind.FREEZE,
     FaultKind.SILENCE,
 )
@@ -167,7 +173,10 @@ SEVERITY: Tuple[FaultKind, ...] = (
 # halt, not a completed mission.
 # --------------------------------------------------------------------------
 CAMERA_TOPIC = "/camera/rgb/image_raw"
+RIGHT_TOPIC = "/camera/right/image_raw"
 DEPTH_TOPIC = "/camera/depth/image_rect_raw"
+#: Length of the stretch a LOOP fault repeats.
+LOOP_S = 1.0
 POSE_TOPIC = "/rtabmap/localization_pose"
 PLAN_TOPIC = "/plan"
 HEALTH_TOPIC = "/perception/health"
@@ -176,6 +185,7 @@ HEALTH_TOPIC = "/perception/health"
 #: bringup.launch.py moves that publisher aside so the injector can replace it.
 PRODUCERS: Dict[str, Tuple[str, str]] = {
     CAMERA_TOPIC: ("sim", CAMERA_TOPIC),
+    RIGHT_TOPIC: ("sim", RIGHT_TOPIC),
     DEPTH_TOPIC: ("sim", DEPTH_TOPIC),
     POSE_TOPIC: ("slam", "localization_pose"),
     PLAN_TOPIC: ("nav2", "plan"),
@@ -228,6 +238,21 @@ FAILURE_SCENARIOS: Dict[str, FaultSchedule] = {
         Fault(8.5, None, POSE_TOPIC, FaultKind.SILENCE, "T18"),
     )),
 }
+
+# The experiment: which streams fail, times how. The colour pair fails together,
+# because a stereo camera is one device.
+EXPERIMENT_STREAMS: Dict[str, Tuple[str, ...]] = {
+    "rgb": (CAMERA_TOPIC, RIGHT_TOPIC),
+    "depth": (DEPTH_TOPIC,),
+    "all": (CAMERA_TOPIC, RIGHT_TOPIC, DEPTH_TOPIC),
+}
+FAILURE_SCENARIOS.update({
+    "%s_%s" % (streams, kind.value): FaultSchedule(tuple(
+        Fault(8.0, None, topic, kind) for topic in topics))
+    for streams, topics in EXPERIMENT_STREAMS.items()
+    for kind in (FaultKind.SILENCE, FaultKind.FREEZE,
+                 FaultKind.NOISY_FREEZE, FaultKind.LOOP)
+})
 
 
 def scenario(name: str) -> FaultSchedule:

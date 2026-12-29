@@ -33,6 +33,8 @@ CHECKS = [
      "src/drishti_eval/test/test_clearance.py"),
     ("mission suite (outcome classification, seeded scenarios)",
      "src/drishti_eval/test/test_suite.py"),
+    ("freeze experiment (faults, motion check, scoring, varied worlds)",
+     "src/drishti_eval/test/test_freeze_experiment.py"),
     ("phase 7 gates (budgets, regression power)",
      "src/drishti_eval/test/test_phase7.py"),
 ]

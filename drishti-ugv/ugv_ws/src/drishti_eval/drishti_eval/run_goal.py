@@ -79,6 +79,7 @@ def main(argv=None) -> int:
     node = rclpy.create_node("run_goal", parameter_overrides=[
         Parameter("use_sim_time", value=True)])
     truth, estimate, safety, track, faults = [], [], [], [], []
+    timed, scores = [], []                  # for shadow.py, if a monitor runs
     moved = {"at": (0.0, 0.0), "t": 0.0}
     ticks: Counter = Counter()
 
@@ -89,6 +90,8 @@ def main(argv=None) -> int:
         p = msg.pose.pose
         truth[:] = [(p.position.x, p.position.y, yaw_of(p.orientation))]
         track.append(truth[0])
+        timed.append((msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9,
+                      *truth[0]))
         if math.dist(truth[0][:2], moved["at"]) > 0.05:
             moved.update(at=truth[0][:2], t=now())
 
@@ -107,6 +110,9 @@ def main(argv=None) -> int:
     node.create_subscription(SafetyState, "/safety/state", on_safety, 10)
     node.create_subscription(
         String, "/fault_events", lambda m: faults.append(m.data), 10)
+    node.create_subscription(
+        String, "/perception/freeze_scores",
+        lambda m: scores.append(json.loads(m.data)), 200)
     client = ActionClient(node, NavigateToPose, "navigate_to_pose")
 
     wall_end = time.monotonic() + args.wall_timeout
@@ -133,6 +139,15 @@ def main(argv=None) -> int:
         if args.out:
             with open(args.out, "w", encoding="utf-8") as fh:
                 fh.write(text + "\n")
+            if scores:
+                # Announced as "<time> <kind> <topic>"; see fault_injector_node.
+                with open(os.path.join(os.path.dirname(os.path.abspath(args.out)),
+                                       "shadow.json"), "w", encoding="utf-8") as fh:
+                    json.dump({
+                        "fault": sorted({f.split(" ", 1)[1] for f in faults}),
+                        "fault_t": (min(float(f.split()[0]) for f in faults)
+                                    if faults else None),
+                        "truth": timed, "rows": scores}, fh)
         node.destroy_node()
         rclpy.try_shutdown()
         return 0 if result["goal_reached"] else 1
@@ -173,6 +188,8 @@ def main(argv=None) -> int:
 
     ticks.clear()
     track.clear()
+    timed.clear()
+    scores.clear()
     start = now()
     moved["t"] = start
     done = handle.get_result_async()

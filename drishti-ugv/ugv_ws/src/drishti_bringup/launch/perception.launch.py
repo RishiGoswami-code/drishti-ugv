@@ -16,7 +16,8 @@ from ament_index_python.packages import get_package_share_directory
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration, PythonExpression
 
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -40,6 +41,21 @@ def generate_launch_description():
             'detector', default_value='true',
             description='false to use depth geometry only (no YOLO).'),
 
+        DeclareLaunchArgument(
+            'shadow', default_value='false',
+            description='true: score every freeze check and act on none. For '
+                        'the experiment only; a frozen camera will NOT stop '
+                        'the vehicle.'),
+
+        Node(
+            condition=IfCondition(LaunchConfiguration('shadow')),
+            package='drishti_perception',
+            executable='freeze_monitor',
+            name='freeze_monitor',
+            output='screen',
+            parameters=[{'use_sim_time': use_sim_time}],
+        ),
+
         Node(
             package='drishti_perception',
             executable='depth_cloud',
@@ -59,6 +75,9 @@ def generate_launch_description():
                 'device': LaunchConfiguration('device'),
                 'use_detector': ParameterValue(
                     LaunchConfiguration('detector'), value_type=bool),
+                'report_frozen': ParameterValue(PythonExpression(
+                    ["'", LaunchConfiguration('shadow'), "' != 'true'"]),
+                    value_type=bool),
             }],
         ),
     ])

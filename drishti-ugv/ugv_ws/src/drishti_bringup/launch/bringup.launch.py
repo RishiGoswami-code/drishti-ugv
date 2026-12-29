@@ -105,6 +105,13 @@ def generate_launch_description():
         DeclareLaunchArgument('terrain', default_value='false'),
         DeclareLaunchArgument('detector', default_value='true'),
         DeclareLaunchArgument(
+            'shadow', default_value='false',
+            description='Score every freeze check without acting on any.'),
+        DeclareLaunchArgument(
+            'camera_noise', default_value='0.005',
+            description='Colour camera noise, as a fraction of full scale. '
+                        'Gazebo only.'),
+        DeclareLaunchArgument(
             'fault', default_value='',
             description='Failure scenario from drishti_eval/faults.py; empty '
                         'for a clean run.'),

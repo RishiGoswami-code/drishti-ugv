@@ -33,8 +33,10 @@ TWO THINGS IT MUST GET RIGHT
 """
 from __future__ import annotations
 
+from array import array
 from typing import Dict
 
+import numpy as np
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
@@ -42,9 +44,11 @@ from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rosidl_runtime_py.utilities import get_message
 
 from nav_msgs.msg import Odometry
+from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
-from .faults import FaultKind, FaultSchedule, scenario
+from .corruption import History, with_noise
+from .faults import LOOP_S, FaultKind, FaultSchedule, scenario
 
 
 class FaultInjectorNode(Node):
@@ -71,6 +75,10 @@ class FaultInjectorNode(Node):
         self.moving_speed = float(self.get_parameter("moving_speed").value)
         self.started = None                          # when it first moved
         self.held: Dict[str, object] = {}
+        self.history: Dict[str, History] = {
+            f.topic: History(LOOP_S) for f in self.schedule.faults
+            if f.kind is FaultKind.LOOP}
+        self.rng = np.random.default_rng(0)
         self.announced: Dict[str, bool] = {}
 
         self.events = self.create_publisher(
@@ -131,6 +139,11 @@ class FaultInjectorNode(Node):
         """Seconds since the vehicle first moved; negative before that."""
         return -1.0 if self.started is None else self.now() - self.started
 
+    def onset(self, topic: str) -> float:
+        """When this topic's loop begins, in seconds after first movement."""
+        return min(f.start_s for f in self.schedule.faults
+                   if f.topic == topic and f.kind is FaultKind.LOOP)
+
     def announce(self, topic: str, kind: FaultKind, t: float) -> None:
         """Record the exact injection instant. This is t0 for stop latency."""
         key = "%s:%s" % (topic, kind.value)
@@ -146,10 +159,19 @@ class FaultInjectorNode(Node):
 
     def on_message(self, topic: str, msg) -> None:
         t = self.elapsed()
+        stamp = None
+        if isinstance(msg, Image):
+            # By the picture's own time, so cameras failing together start on
+            # the same frame.
+            stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+            if self.started is not None:
+                t = stamp - self.started
         kind = self.schedule.kind_for(topic, t)
 
         if kind is None:
             self.held[topic] = msg
+            if topic in self.history:
+                self.history[topic].add(stamp, msg)
             if topic in self.pubs:
                 self.pubs[topic].publish(msg)
             return
@@ -165,6 +187,22 @@ class FaultInjectorNode(Node):
                 if hasattr(held, "header"):
                     held.header.stamp = msg.header.stamp
                 self.pubs[topic].publish(held)
+            return
+
+        if kind is FaultKind.NOISY_FREEZE:
+            held = self.held.get(topic)
+            if held is not None:
+                # The held image keeps its own data: noise must not pile up.
+                msg.data = array("B", with_noise(
+                    bytes(held.data), held.encoding, self.rng))
+                self.pubs[topic].publish(msg)
+            return
+
+        if kind is FaultKind.LOOP:
+            old = self.history[topic].replay(stamp, stamp - t + self.onset(topic))
+            if old is not None:
+                old.header.stamp = msg.header.stamp
+                self.pubs[topic].publish(old)
             return
 
         if kind is FaultKind.STALE_STAMP:

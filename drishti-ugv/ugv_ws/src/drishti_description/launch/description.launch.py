@@ -28,13 +28,16 @@ def generate_launch_description():
     use_sim_time = LaunchConfiguration('use_sim_time')
 
     robot_description = ParameterValue(
-        Command(['xacro ', xacro_file]), value_type=str)
+        Command(['xacro ', xacro_file, ' camera_noise:=',
+                 LaunchConfiguration('camera_noise')]), value_type=str)
 
     return LaunchDescription([
         DeclareLaunchArgument(
             'use_sim_time',
             default_value='true',
             description='SPEC.md 3.2 rule 4: true for every node against the simulator.'),
+
+        DeclareLaunchArgument('camera_noise', default_value='0.005'),
 
         Node(
             package='robot_state_publisher',

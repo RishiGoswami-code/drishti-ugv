@@ -4,6 +4,7 @@
 # Usage: bash cloud/gcp_run_suite.sh <name> <count> [variant ...]
 # A variant is one quoted string of launch arguments; "" is a clean run.
 #   e.g. bash cloud/gcp_run_suite.sh pilot 5 "" "fault:=T17_depth_freeze fault_onset:=3"
+# VARY=1 gives every mission its own sunlight, camera noise and ground friction.
 # SHARD=i/n runs only every n-th mission, so n machines can share a suite.
 set -o pipefail
 SHARD=${SHARD:-0/1}; LINE=-1
@@ -33,12 +34,22 @@ while read -r SEED WORLD GX GY ARGS; do
         then FAILED=0; else FAILED=$((FAILED + 1)); rm -f "$DIR/result.json"; fi
         [ "$FAILED" -lt 3 ] || { echo "SUITE STOPPED: 3 failures in a row"; exit 1; }
     done
-done < <(python3 - "$ROOT/plan.json" <<'PY'
+done < <(PYTHONPATH=$HERE/../ugv_ws/src/drishti_eval python3 - "$ROOT" "$HERE" "$VARY" <<'PY'
 import json, sys
-for m in json.load(open(sys.argv[1]))["missions"]:
+from drishti_eval.randomise import write_world
+from drishti_eval.scenarios import Randomisation
+root, here, vary = sys.argv[1:]
+for m in json.load(open(root + "/plan.json"))["missions"]:
+    extra = ""
+    if vary == "1":
+        r = Randomisation(**m["randomisation"])
+        world = "%s/worlds/seed%d.sdf" % (root, m["seed"])
+        write_world("%s/../ugv_ws/src/drishti_sim/worlds/%s" % (here, m["world"]), world, r)
+        # Given twice, a launch argument takes its last value.
+        extra = " world:=%s camera_noise:=%.5f" % (world, r.camera_noise_stddev)
     print(m["seed"], m["world"], "%.3f %.3f" % tuple(m["goal_xy"]),
           "x:=%.3f y:=%.3f z:=%.3f yaw:=%.4f"
-          % (*m["start_xy"], m["spawn_z"], m["start_yaw"]))
+          % (*m["start_xy"], m["spawn_z"], m["start_yaw"]) + extra)
 PY
 )
 echo "SUITE DONE: $ROOT"

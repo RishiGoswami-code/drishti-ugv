@@ -34,6 +34,9 @@
 <robot name="drishti" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
   <!-- ==================================================== dimensions ==== -->
+  <!-- Colour camera noise, varied between missions. -->
+  <xacro:arg name="camera_noise" default="0.005"/>
+
   <xacro:property name="base_length" value="0.600"/>
   <xacro:property name="base_width"  value="0.400"/>
   <xacro:property name="base_height" value="0.200"/>
@@ -205,7 +208,7 @@
         <horizontal_fov>1.3962634</horizontal_fov>
         <image><width>640</width><height>480</height><format>R8G8B8</format></image>
         <clip><near>0.05</near><far>60.0</far></clip>
-        <noise><type>gaussian</type><mean>0.0</mean><stddev>0.005</stddev></noise>
+        <noise><type>gaussian</type><mean>0.0</mean><stddev>$(arg camera_noise)</stddev></noise>
       </camera>
     </sensor>
 
@@ -220,7 +223,7 @@
         <horizontal_fov>1.3962634</horizontal_fov>
         <image><width>640</width><height>480</height><format>R8G8B8</format></image>
         <clip><near>0.05</near><far>60.0</far></clip>
-        <noise><type>gaussian</type><mean>0.0</mean><stddev>0.005</stddev></noise>
+        <noise><type>gaussian</type><mean>0.0</mean><stddev>$(arg camera_noise)</stddev></noise>
       </camera>
     </sensor>
 

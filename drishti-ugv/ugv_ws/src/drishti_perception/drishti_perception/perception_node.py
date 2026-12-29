@@ -74,6 +74,7 @@ class PerceptionNode(Node):
         self.declare_parameter("freeze_requires_motion", True)
         self.declare_parameter("detect_frozen_depth", True)
         self.declare_parameter("moving_speed", 0.05)
+        self.declare_parameter("report_frozen", True)
 
         self.detector = Detector(
             weights=self.get_parameter("weights").value,
@@ -352,8 +353,11 @@ class PerceptionNode(Node):
         msg.latency_ms = float(
             0.0 if report.latency_ms != report.latency_ms else report.latency_ms)
         msg.detection_count = int(report.detection_count)
-        msg.rgb_static_for = float(report.rgb_static_for)
-        msg.depth_static_for = float(report.depth_static_for)
+        # Shadow runs leave these at zero: the freeze checks watch, and nothing
+        # they would say may change the drive.
+        if self.get_parameter("report_frozen").value:
+            msg.rgb_static_for = float(report.rgb_static_for)
+            msg.depth_static_for = float(report.depth_static_for)
         self.pub_health.publish(msg)
 
 
