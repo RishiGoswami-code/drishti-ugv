@@ -187,21 +187,22 @@ from the pass/fail mark alone:
   noisy freezes were not in it; the fault always came early, with rocks in view;
   and `RGBD/NeighborLinkRefining` lets SLAM trust images over wheels, so the harm
   from frozen colour may depend on that setting: it does, see below.
-- **Follow-up, 39 of 40 runs drove** (runs 52555176941 and 52557836774, commit
-  21c94e6; one runner failed to install ROS). Same seeds and conditions as the pilot.
+- **Follow-up, 40 of 40 runs** (runs 52555176941, 52557836774 and 52564540692, commit
+  21c94e6; one runner failed to install ROS and that
+  mission was run again). Same seeds and conditions as the pilot.
   Every run's own log confirms the SLAM setting it used.
 
   | Condition | SLAM corrects odometry from images | Reached goal |
   |---|---|---|
   | none (pilot) | on | 10 / 10 |
-  | none | off | 9 / 9 |
+  | none | off | 9 / 10, the miss by 0.3 mm |
   | colour frozen (pilot) | on | **0 / 10** |
   | colour frozen | off | **9 / 10** |
   | colour frozen, with noise | on | 0 / 10 |
   | depth frozen, with noise | on | 8 / 10, 1 contact |
 
   **The setting causes the harm** (9 of 9 differing pairs, exact p = 0.004). It buys
-  accuracy: median final SLAM error in clean runs 0.05 m on, 0.13 m off.
+  accuracy: median final SLAM error in clean runs 0.05 m on, 0.12 m off.
   Noisy freezes defeat every byte comparison (0 of 20). Tuned as well as these data
   allow, "low change" matches the motion check on colour (10/10; false alarms in 1
   of 19 clean runs against 2), but cannot work on depth: any limit that catches the
