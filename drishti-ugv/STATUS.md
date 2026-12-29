@@ -14,7 +14,7 @@ Update it whenever a phase moves, a decision is made, or a suite is run.
 |---|---|
 | **Phase** | Phases 0–7 written and statically checked; **partly exercised in CI** (see *Verified in CI*) |
 | **Last updated** | 29 December 2026 |
-| **Next action** | The 50-run pilot (free, GitHub), then set and freeze the limits of every check |
+| **Next action** | Follow-up to the pilot: is the harm caused by our SLAM setting, and do noisy freezes behave the same? Then freeze the protocol |
 
 > **Simulator: Isaac Sim, from 8 October 2026 (D21).** The 6 September decision
 > (D15, Gazebo Harmonic) was reversed on the project owner's instruction. The
@@ -161,6 +161,32 @@ from the pass/fail mark alone:
   frozen images, so the robot thought it had not arrived. They were still driving
   when the recording ended, so the distances are lower bounds. Later runs stop
   30 simulated seconds after the fault.
+- **Pilot, 50 of 50 runs complete** (runs 52504229723 and 52505856026, commit
+  aef366c). Easy world, seeds 0 to 9, each driven under five conditions; fault 3 s
+  after first movement; checks watch, none acts; at most 30 s watched after a fault.
+
+  | Condition | Reached goal | Touched an obstacle | Median drive after fault |
+  |---|---|---|---|
+  | none | 10 / 10 | 0 | |
+  | depth frozen | 8 / 10 | 1 | 8.4 m |
+  | colour pair frozen | **0 / 10** | 0 | 18.5 m |
+  | all cameras frozen | **0 / 10** | 2 | 18.4 m |
+  | all cameras, 1 s loop | **0 / 10** | 2 | 18.4 m |
+
+  | Check (limits not tuned) | Depth frozen | Colour frozen | All frozen | All looping | Alarms in 10 clean runs (101 m) |
+  |---|---|---|---|---|---|
+  | timestamp | 0 | 0 | 0 | 0 | 0 |
+  | colour hash, 2 s (original design) | 0 | 10 | 10 | 0 | 0 |
+  | hash, every stream | 10 | 10 | 10 | 0 | 0 |
+  | repeat of any recent frame | 10 | 10 | 10 | 10 | 0 |
+  | low change | 10 | 10 | 10 | 0 | 28 |
+  | motion | 10 | 10 | 10 | 0 | 2, both in one run |
+
+  Median delay 0.26 s for the 0.3 s checks, 0.36 s for motion. Depth against colour:
+  8 of 8 differing pairs go the same way (exact p = 0.008). Limits of this result:
+  noisy freezes were not in it; the fault always came early, with rocks in view;
+  and `RGBD/NeighborLinkRefining` lets SLAM trust images over wheels, so the harm
+  from frozen colour may depend on that setting. Not tested yet.
 - The C++ unit tests, including the escape rule and `DEPTH_FROZEN`, pass, and
   the C++ and Python decisions agree.
 
