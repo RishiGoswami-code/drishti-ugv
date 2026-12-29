@@ -108,6 +108,10 @@ def generate_launch_description():
             'shadow', default_value='false',
             description='Score every freeze check without acting on any.'),
         DeclareLaunchArgument(
+            'refine_odometry', default_value='true',
+            description='false: SLAM does not correct wheel odometry from the '
+                        'images between two updates. For the experiment.'),
+        DeclareLaunchArgument(
             'camera_noise', default_value='0.005',
             description='Colour camera noise, as a fraction of full scale. '
                         'Gazebo only.'),

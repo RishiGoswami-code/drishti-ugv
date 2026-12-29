@@ -54,6 +54,10 @@ def generate_launch_description():
             description='true to localise against an existing database instead '
                         'of mapping. Phase 2 maps; later phases may localise.'),
         DeclareLaunchArgument(
+            'refine_odometry', default_value='true',
+            description='false: SLAM does not correct wheel odometry from the '
+                        'images between two updates. For the experiment.'),
+        DeclareLaunchArgument(
             'rtabmap_viz', default_value='false',
             description='Diagnostic viewer. Off by default: it is expensive and '
                         'the stack must never depend on it.'),
@@ -75,6 +79,8 @@ def generate_launch_description():
                     PythonExpression(
                         ["'false' if '", localization, "' == 'true' else 'true'"]),
                     value_type=str),
+                'RGBD/NeighborLinkRefining': ParameterValue(
+                    LaunchConfiguration('refine_odometry'), value_type=str),
                 'Mem/InitWMWithAllNodes': ParameterValue(
                     localization, value_type=str),
             }],

@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       cases:
-        description: Which machines to start, as a JSON list. "suite-3" drives seeded mission 3 of 40; "shadow-depth_loop-3" the same with a fault and all freeze checks watching ("shadow-none-3" without).
+        description: Which machines to start, as a JSON list. "suite-3" drives seeded mission 3 of 40; "shadow-depth_loop-3" the same with a fault and all freeze checks watching ("shadow-none-3" without). "_norefine" after the fault turns off SLAM's image correction of odometry.
         default: '["goal", "freeze", "images"]'
   push:
     paths:
@@ -154,11 +154,16 @@ jobs:
         if: startsWith(matrix.case, 'shadow-')
         run: |
           case="${{ matrix.case }}"; case="${case#shadow-}"
-          fault="${case%-*}"; args="shadow:=true"
+          fault="${case%-*}"; args="shadow:=true"; refine=true
+          case "$fault" in *_norefine) fault="${fault%_norefine}"; args="$args refine_odometry:=false"; refine=false ;; esac
           [ "$fault" = none ] || args="$args fault:=$fault fault_onset:=3"
           RTF=0.12 VARY=1 SHARD="${case##*-}/40" \
               bash drishti-ugv/cloud/gcp_run_suite.sh shadow 40 "$args" || true
           cp -r ~/drishti_results/shadow /tmp/shadow
+          for run in /tmp/shadow/seed*/; do
+            grep -o 'Setting RTAB-Map parameter.*' "$run/stack.log" > "$run/slam.txt"
+            grep -q "\"RGBD/NeighborLinkRefining\"=\"$refine\"" "$run/slam.txt"
+          done
           cd drishti-ugv/ugv_ws/src/drishti_eval
           python3 -m drishti_eval.shadow /tmp/shadow/seed*/shadow.json
           python3 - "$fault" /tmp/shadow/seed*/shadow.json <<'PY'
