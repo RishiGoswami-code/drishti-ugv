@@ -215,7 +215,7 @@ from the pass/fail mark alone:
   |---|---|---|
   | T03 dense rocks (hard) | 5 / 8, no contact | stopped 0.30, 0.38 and 0.63 m away |
   | T04 trees (medium) | 2 / 5, no tree touched | two beached on hump_b with wheels turning; one SLAM heading jump |
-  | T05 goal on the ramp | 0 / 1 | no path: the costmap marks the ramp as an obstacle |
+  | T05 goal on the ramp | 0 / 1 | planner found no path; likely the costmap marks the ramp as an obstacle (not traced) |
   | T07 beyond the ditch | 0 / 2 | both drove into it: nothing senses a drop without the terrain layer |
 
   Traced in the recordings of two of these: SLAM was within 0.04 m, then moved by
