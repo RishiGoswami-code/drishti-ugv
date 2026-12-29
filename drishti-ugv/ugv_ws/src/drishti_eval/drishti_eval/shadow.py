@@ -145,7 +145,9 @@ def main(argv=None) -> int:
             if "detected" in r:
                 text += (" | detected after %.2f s" % r["delay_s"]
                          if r["detected"] else " | MISSED")
-                text += ", %.2f m blind" % r["blind_m"]
+                # Missed: the robot drove on after the recording ended.
+                text += ", %s%.2f m blind" % (
+                    "" if r["detected"] else "at least ", r["blind_m"])
             print("  %-15s %s" % (name, text))
     return 0
 

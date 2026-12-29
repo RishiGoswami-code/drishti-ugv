@@ -14,7 +14,7 @@ Update it whenever a phase moves, a decision is made, or a suite is run.
 |---|---|
 | **Phase** | Phases 0–7 written and statically checked; **partly exercised in CI** (see *Verified in CI*) |
 | **Last updated** | 29 December 2026 |
-| **Next action** | Build the missing faults and checks (noisy and looping freezes, motion check, sampled light and friction), then the pilot suite |
+| **Next action** | The 50-run pilot (free, GitHub), then set and freeze the limits of every check |
 
 > **Simulator: Isaac Sim, from 8 October 2026 (D21).** The 6 September decision
 > (D15, Gazebo Harmonic) was reversed on the project owner's instruction. The
@@ -143,6 +143,24 @@ from the pass/fail mark alone:
   each run failed to install ROS and drove nothing; those are not counted.
   19 of 19 new seeds puts the true success rate above 82% (exact 95% interval),
   no higher: a claim of 95% needs about 75 clean missions.
+- **Freeze experiment, first shadow runs** (run 52497921078, commit 103771c). Six
+  freeze checks score the same drive and none acts; light, camera noise and
+  friction vary by seed. **One run per row, limits not yet calibrated: this shows
+  that the experiment works, not which check is best.**
+
+  | Fault (seed) | What the robot did | First detection |
+  |---|---|---|
+  | none (3) | reached goal | none; "low change" false alarm x1 |
+  | depth, freeze with noise (3) | reached goal, no contact | low change 0.25 s, motion 0.35 s |
+  | depth, 1 s loop (4) | reached goal, no contact | repeat 0.25 s |
+  | colour pair, freeze with noise (5) | wandered 54 m, no contact | low change 0.26 s, motion 0.43 s |
+  | all cameras, exact freeze (7) | touched rock_b, drove 64 m in a straight line | hash and repeat 0.26 s, motion 0.36 s |
+  | all cameras, 1 s loop (6) | drove 65 m, no contact | repeat 0.26 s only |
+
+  In the last three the supervisor reported "none" to the end: SLAM believed the
+  frozen images, so the robot thought it had not arrived. They were still driving
+  when the recording ended, so the distances are lower bounds. Later runs stop
+  30 simulated seconds after the fault.
 - The C++ unit tests, including the escape rule and `DEPTH_FROZEN`, pass, and
   the C++ and Python decisions agree.
 

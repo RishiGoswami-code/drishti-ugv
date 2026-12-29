@@ -53,6 +53,9 @@ def main(argv=None) -> int:
     parser.add_argument("--stall", type=float, default=60.0,
                         help="simulated seconds without movement that end the "
                              "run; 10 once a fault has been injected")
+    parser.add_argument("--after-fault", type=float, default=30.0,
+                        help="simulated seconds to keep watching after a fault; "
+                             "the same for every run, so distances compare")
     parser.add_argument("--world", default="easy.sdf",
                         help="world file, for the distance to its obstacles")
     parser.add_argument("--out", default="")
@@ -63,7 +66,7 @@ def main(argv=None) -> int:
     import rclpy
     from action_msgs.msg import GoalStatus
     from ament_index_python.packages import get_package_share_directory
-    from drishti_msgs.msg import SafetyState
+    from drishti_msgs.msg import PerceptionHealth, SafetyState
     from geometry_msgs.msg import PoseWithCovarianceStamped
     from nav2_msgs.action import NavigateToPose
     from nav_msgs.msg import Odometry
@@ -80,6 +83,7 @@ def main(argv=None) -> int:
         Parameter("use_sim_time", value=True)])
     truth, estimate, safety, track, faults = [], [], [], [], []
     timed, scores = [], []                  # for shadow.py, if a monitor runs
+    cameras, fault_seen = [False], []
     moved = {"at": (0.0, 0.0), "t": 0.0}
     ticks: Counter = Counter()
 
@@ -108,8 +112,15 @@ def main(argv=None) -> int:
     node.create_subscription(PoseWithCovarianceStamped,
                              "/rtabmap/localization_pose", on_estimate, 10)
     node.create_subscription(SafetyState, "/safety/state", on_safety, 10)
-    node.create_subscription(
-        String, "/fault_events", lambda m: faults.append(m.data), 10)
+    def on_fault(msg):
+        faults.append(msg.data)
+        fault_seen.append(now())
+
+    def on_health(msg):
+        cameras[0] = msg.rgb_ok and msg.depth_ok
+
+    node.create_subscription(PerceptionHealth, "/perception/health", on_health, 10)
+    node.create_subscription(String, "/fault_events", on_fault, 10)
     node.create_subscription(
         String, "/perception/freeze_scores",
         lambda m: scores.append(json.loads(m.data)), 200)
@@ -153,14 +164,15 @@ def main(argv=None) -> int:
         return 0 if result["goal_reached"] else 1
 
     # The supervisor cannot be PASS yet: there is no path. Any other reason
-    # than that one means an input is still missing.
-    if not spin_until(lambda: truth and estimate and safety
+    # than that one means an input is still missing. It hides behind the path,
+    # though, whether the cameras are up: a fault injector connects late.
+    if not spin_until(lambda: truth and estimate and safety and cameras[0]
                       and client.server_is_ready()
                       and safety[0] == "no valid path",
                       time.monotonic() + args.ready_timeout):
         result["have"] = {"truth": bool(truth), "slam_pose": bool(estimate),
                           "slam_covariance": estimate[0][2] if estimate else None,
-                          "safety": bool(safety),
+                          "safety": bool(safety), "cameras": cameras[0],
                           "nav2": client.server_is_ready()}
         return finish("not ready")
 
@@ -201,8 +213,13 @@ def main(argv=None) -> int:
         # A halted vehicle has nothing more to show, and the machine is billed.
         return now() - moved["t"] > (min(args.stall, 10.0) if faults else args.stall)
 
-    spin_until(lambda: done.done() or elapsed() > args.timeout or stalled())
+    def watched_enough():
+        return bool(fault_seen) and now() - fault_seen[0] > args.after_fault
+
+    spin_until(lambda: done.done() or elapsed() > args.timeout or stalled()
+               or watched_enough())
     finished = done.done()
+    halted = stalled()
     result["elapsed_sim_s"] = elapsed()
     if not finished:
         cancel = handle.cancel_goal_async()
@@ -224,7 +241,10 @@ def main(argv=None) -> int:
     result["goal_reached"] = result["distance_to_goal_m"] <= args.tolerance
     if not finished:
         return finish("timeout" if elapsed() > args.timeout else
-                      "halted after fault" if faults else "stalled")
+                      "stalled" if halted and not faults else
+                      "halted after fault" if halted else
+                      "still driving after fault" if faults else
+                      "out of real time")
     ok = done.result().status == GoalStatus.STATUS_SUCCEEDED
     return finish("nav2 succeeded" if ok else "nav2 failed")
 
